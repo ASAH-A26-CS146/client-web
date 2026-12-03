@@ -70,7 +70,7 @@ export const CanvasWorkspace: React.FC = () => {
       fabricCanvas.upperCanvasEl.style.pointerEvents = 'auto';
     }
 
-    // Main Artboard Surface (520x580)
+    // Main 1:1 Artboard Surface (540x540)
     const artboard = new Rect({
       left: 0,
       top: 0,
