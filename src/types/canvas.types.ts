@@ -6,10 +6,12 @@ import type {
   ApiResponseEnvelope,
   ChatApiResponse,
   ChatRequestMessage,
+  FillerAssetItem,
   FlowerAssetItem,
   HealthCheckData,
   KatalogFlowerIncluded,
   KatalogProduct,
+  OtherAssetItem,
   StorePricingRules,
   StoreProfile,
   StoreSettings,
@@ -24,10 +26,12 @@ export type {
   ApiResponseEnvelope,
   ChatApiResponse,
   ChatRequestMessage,
+  FillerAssetItem,
   FlowerAssetItem,
   HealthCheckData,
   KatalogFlowerIncluded,
   KatalogProduct,
+  OtherAssetItem,
   StorePricingRules,
   StoreProfile,
   StoreSettings,
@@ -81,14 +85,36 @@ export interface ChatMessage {
   };
 }
 
-export type CatalogCategory = 'bunga' | 'wrapping';
+export type CatalogCategory = 'bunga' | 'fillers' | 'wrapping' | 'others';
 
 export type WrappingRole = 'wrapping-front' | 'wrapping-back';
+
+export type CanvasLayerRole =
+  | 'flower'
+  | 'filler'
+  | 'wrapping-back'
+  | 'wrapping-front'
+  | 'other';
+
+export interface CanvasLayerSummary {
+  id: string;
+  name: string;
+  role: CanvasLayerRole;
+  category: CatalogCategory;
+  visible: boolean;
+  isLocked: boolean;
+  isTopLocked: boolean;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  isSelected: boolean;
+}
 
 export type WrappingSizeTier = 'Small' | 'Medium' | 'Large';
 
 export type FlowerAsset = FlowerAssetItem;
+export type FillerAsset = FillerAssetItem;
 export type WrappingAsset = WrappingAssetItem;
+export type OtherAsset = OtherAssetItem;
 
 export interface FlowerLineItem {
   assetId: string;
@@ -109,8 +135,14 @@ export interface PriceEstimateResult {
   flowers: FlowerLineItem[];
   totalStems: number;
   flowersSubtotal: number;
+  fillers: FlowerLineItem[];
+  totalFillers: number;
+  fillersSubtotal: number;
   wrapping: WrappingEstimateItem | null;
   wrappingSubtotal: number;
+  others: FlowerLineItem[];
+  totalOthers: number;
+  othersSubtotal: number;
   arrangementFee: number;
   complexityLabel: 'Simple' | 'Balanced' | 'Grand Bouquet';
   totalEstimatedPrice: number;
@@ -136,7 +168,9 @@ export interface CanvasContextValue {
   setIsNavDrawerOpen: (open: boolean) => void;
   // Dynamic Assets, Store Settings, Catalog, & Workshop State
   flowers: FlowerAssetItem[];
+  fillers: FillerAssetItem[];
   wrappings: WrappingAssetItem[];
+  others: OtherAssetItem[];
   catalogProducts: KatalogProduct[];
   isAssetsLoading: boolean;
   isCanvasAssetsReady: boolean;
@@ -181,15 +215,27 @@ export interface CanvasContextValue {
   fitToScreen: () => void;
   setFitToScreenFn: (fn: () => void) => void;
   itemCount: number;
+  // Layer Manager Panel
+  isLayerPanelOpen: boolean;
+  setIsLayerPanelOpen: (open: boolean) => void;
+  toggleLayerPanel: () => void;
+  layerItems: CanvasLayerSummary[];
+  selectLayerById: (layerId: string) => void;
+  moveLayerById: (layerId: string, direction: 'up' | 'down') => void;
+  toggleLayerVisibility: (layerId: string) => void;
+  toggleLayerLock: (layerId: string) => void;
+  deleteLayerById: (layerId: string) => void;
   // History
   canUndo: boolean;
   canRedo: boolean;
   undo: () => void;
   redo: () => void;
   saveHistory: () => void;
-  // Catalog Actions (ONLY Bunga & Wrapping)
+  // Catalog Actions (Bunga, Fillers, Wrapping, & Others)
   addFlowerAsset: (asset: FlowerAssetItem) => Promise<void>;
+  addFillerAsset: (asset: FillerAssetItem) => Promise<void>;
   addOrReplaceWrapping: (wrapping: WrappingAssetItem) => Promise<void>;
+  addOtherAsset: (asset: OtherAssetItem) => Promise<void>;
   // Contextual Actions
   bringForward: () => void;
   sendBackward: () => void;

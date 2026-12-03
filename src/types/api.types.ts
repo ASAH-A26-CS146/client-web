@@ -61,11 +61,36 @@ export interface FlowerAssetItem {
   updatedAt?: string;
 }
 
+export interface FillerAssetItem {
+  id: string;
+  name: string;
+  imageUrl: string;
+  thumbnailUrl?: string | null;
+  unitPrice: number;
+  defaultHeightPx?: number;
+  isActive: boolean;
+  fileName?: string;
+  updatedAt?: string;
+}
+
+export interface OtherAssetItem {
+  id: string;
+  name: string;
+  imageUrl: string;
+  thumbnailUrl?: string | null;
+  unitPrice: number;
+  defaultHeightPx?: number;
+  isActive: boolean;
+  fileName?: string;
+  updatedAt?: string;
+}
+
 export interface WrappingAssetItem {
   id: string;
   name: string;
   frontImageUrl: string;
   backImageUrl: string;
+  frontLayerOpacity: number;
   basePrice: number;
   isActive: boolean;
   defaultHeightPx?: number;

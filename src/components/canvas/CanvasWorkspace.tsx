@@ -8,6 +8,7 @@ import {
   computeNormalizedScale,
   enforceLayerOrder,
   loadFabricImageSafe,
+  resolveFrontLayerOpacity,
   syncWrappingPartner,
 } from '../../utils/canvasLayerManager';
 import { QuickActionBar } from '../layout/QuickActionBar';
@@ -156,6 +157,9 @@ export const CanvasWorkspace: React.FC = () => {
             const sharedScale = computeNormalizedScale(frontImg, wrapTargetDim);
             const groupId = `starter-wrap-${firstWrap.id}`;
             const wrapBasePrice = firstWrap.basePrice ?? firstWrap.base_price ?? 0;
+            const resolvedFrontOpacity = resolveFrontLayerOpacity(
+              firstWrap.frontLayerOpacity
+            );
 
             const commonWrapTransform = {
               left: centerX,
@@ -167,35 +171,49 @@ export const CanvasWorkspace: React.FC = () => {
               angle: 0,
             };
 
-            backImg.set(commonWrapTransform);
+            backImg.set({
+              ...commonWrapTransform,
+              opacity: 1,
+            });
             Object.assign(backImg, {
               id: `${groupId}-back`,
+              layerId: groupId,
               name: `Wrapping ${firstWrap.name}`,
               assetName: firstWrap.name,
               assetId: firstWrap.id,
               wrappingId: firstWrap.id,
               wrappingName: firstWrap.name,
+              frontLayerOpacity: resolvedFrontOpacity,
               basePrice: wrapBasePrice,
               assetCategory: 'wrapping',
               category: 'wrapping',
+              layerRole: 'wrapping-back',
               wrappingRole: 'wrapping-back',
               wrappingGroupId: groupId,
+              isLocked: false,
               targetMaxDimension: wrapTargetDim,
             });
 
-            frontImg.set(commonWrapTransform);
+            frontImg.set({
+              ...commonWrapTransform,
+              opacity: resolvedFrontOpacity,
+            });
             Object.assign(frontImg, {
               id: `${groupId}-front`,
+              layerId: groupId,
               name: `Wrapping ${firstWrap.name}`,
               assetName: firstWrap.name,
               assetId: firstWrap.id,
               wrappingId: firstWrap.id,
               wrappingName: firstWrap.name,
+              frontLayerOpacity: resolvedFrontOpacity,
               basePrice: wrapBasePrice,
               assetCategory: 'wrapping',
               category: 'wrapping',
+              layerRole: 'wrapping-front',
               wrappingRole: 'wrapping-front',
               wrappingGroupId: groupId,
+              isLocked: false,
               targetMaxDimension: wrapTargetDim,
             });
 
@@ -254,8 +272,10 @@ export const CanvasWorkspace: React.FC = () => {
               angle: item.angle,
             });
 
+            const starterFlowerId = `starter-${flowerAsset.id}-${Math.random().toString(36).slice(2, 6)}`;
             Object.assign(img, {
-              id: `starter-${flowerAsset.id}-${Math.random().toString(36).slice(2, 6)}`,
+              id: starterFlowerId,
+              layerId: starterFlowerId,
               name: flowerAsset.name,
               assetName: flowerAsset.name,
               fileName: flowerFileName,
@@ -263,6 +283,8 @@ export const CanvasWorkspace: React.FC = () => {
               unitPrice: flowerUnitPrice,
               assetCategory: 'bunga',
               category: 'bunga',
+              layerRole: 'flower',
+              isLocked: false,
               targetMaxDimension: flowerTargetDim,
             });
 
@@ -596,7 +618,7 @@ export const CanvasWorkspace: React.FC = () => {
             <div className="flex flex-col items-center gap-2.5 w-full max-w-[250px] rounded-[14px] border border-[#dfd5c7] bg-[#fcf9f4] p-4 shadow-[3px_4px_0px_#e2d6c5]">
               <Loader2 className="w-6 h-6 animate-spin text-[#5e735c]" />
               <p className="font-display text-sm font-semibold text-[#26221e]">
-                Menyiapkan aset bunga...
+                Menyiapkan aset buket...
               </p>
               <div className="w-full h-2 rounded-full bg-[#ede3d5] overflow-hidden border border-[#dfd5c7]">
                 <div

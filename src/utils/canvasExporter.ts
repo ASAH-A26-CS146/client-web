@@ -1,7 +1,11 @@
 import type { Canvas } from 'fabric';
 import QRCode from 'qrcode';
 import { env } from '../config/env';
-import { getObjectMeta } from './canvasLayerManager';
+import {
+  enforceLayerStack,
+  getObjectMeta,
+  resolveFrontLayerOpacity,
+} from './canvasLayerManager';
 
 export interface BrandedExportOptions {
   artboardWidth: number;
@@ -108,6 +112,15 @@ function captureTransparentBouquetSnapshot(
     fabricCanvas.backgroundColor = '';
     artboardVisibilitySnapshots.forEach(({ obj }) => {
       obj.set('visible', false);
+    });
+    enforceLayerStack(fabricCanvas);
+    fabricCanvas.getObjects().forEach((obj) => {
+      const meta = getObjectMeta(obj);
+      if (meta.wrappingRole === 'wrapping-front') {
+        obj.set('opacity', resolveFrontLayerOpacity(meta.frontLayerOpacity));
+      } else if (meta.wrappingRole === 'wrapping-back') {
+        obj.set('opacity', 1);
+      }
     });
     fabricCanvas.renderAll();
 

@@ -7,8 +7,11 @@ import {
   FileImage,
   Flower2,
   Image as ImageIcon,
+  Layers,
+  Moon,
   Redo2,
   RotateCcw,
+  Sun,
   Undo2,
 } from 'lucide-react';
 import { useCanvasContext } from '../../context/CanvasContext';
@@ -17,6 +20,8 @@ import { Button } from '../ui/button';
 
 export const TopNavbar: React.FC = () => {
   const {
+    theme,
+    toggleTheme,
     activeRoute,
     setActiveRoute,
     storeSettings,
@@ -27,6 +32,8 @@ export const TopNavbar: React.FC = () => {
     undo,
     redo,
     itemCount,
+    isLayerPanelOpen,
+    toggleLayerPanel,
     clearCanvas,
     exportCanvas,
     setIsPriceModalOpen,
@@ -55,16 +62,18 @@ export const TopNavbar: React.FC = () => {
     <header className="h-14 sm:h-16 w-full px-3 sm:px-6 flex items-center justify-between gap-2 desktop-landscape:gap-4 shrink-0 z-30 bg-transparent border-b-0 shadow-none text-[#26221e]">
       {/* Kiri: Label Kertas Tertempel Selotip */}
       <div className="flex items-center min-w-0 shrink-0">
-        {/* Mobile & Tablet Portrait: Potongan label tempel */}
-        <div className="desktop-landscape:hidden relative -rotate-1 rounded-[4px] border border-[#cbbba7] bg-[#fcf9f4] px-3 py-1 shadow-[2px_3px_0px_#dfd4c3]">
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-2 left-2.5 h-2.5 w-8 -rotate-3 border border-dashed border-[#c98b93] bg-[#dfb3b8]/65"
-          />
-          <h1 className="font-display text-sm sm:text-base font-semibold tracking-tight text-[#26221e] truncate">
-            {currentMenu.label}
-          </h1>
-        </div>
+        {/* Mobile & Tablet Portrait: Potongan label tempel (tidak ditampilkan di BloomCraft) */}
+        {!isBloomCraft && (
+          <div className="desktop-landscape:hidden relative -rotate-1 rounded-[4px] border border-[#cbbba7] bg-[#fcf9f4] px-3 py-1 shadow-[2px_3px_0px_#dfd4c3]">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-2 left-2.5 h-2.5 w-8 -rotate-3 border border-dashed border-[#c98b93] bg-[#dfb3b8]/65"
+            />
+            <h1 className="font-display text-sm sm:text-base font-semibold tracking-tight text-[#26221e] truncate">
+              {currentMenu.label}
+            </h1>
+          </div>
+        )}
 
         {/* Desktop & Tablet Landscape: Stiker Brand Tertempel + Kumpulan Tab Kertas */}
         <div className="hidden desktop-landscape:flex items-center gap-5 lg:gap-6 shrink-0">
@@ -176,6 +185,22 @@ export const TopNavbar: React.FC = () => {
                 className="h-8 w-8 sm:h-9 sm:w-9 p-0 inline-flex items-center justify-center rounded-[3px] bg-[#fcf9f4] hover:bg-[#dfb3b8]/30 border border-[#cbbba7] hover:border-[#c98b93] shadow-[1px_2px_0px_#e2d6c5] text-[#26221e] hover:text-[#6e3f46] disabled:opacity-40 disabled:pointer-events-none shrink-0 transition cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4 shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleLayerPanel}
+                disabled={!isCanvasAssetsReady}
+                title="Pengatur Layer"
+                aria-label="Pengatur Layer"
+                aria-pressed={isLayerPanelOpen}
+                className={`h-8 w-8 sm:h-9 sm:w-9 p-0 inline-flex items-center justify-center rounded-[3px] border shadow-[1px_2px_0px_#e2d6c5] disabled:opacity-40 disabled:pointer-events-none shrink-0 transition cursor-pointer ${
+                  isLayerPanelOpen
+                    ? 'bg-[#5e735c] text-[#fcf9f4] border-[#3f523e]'
+                    : 'bg-[#fcf9f4] hover:bg-[#f4ece0] border-[#cbbba7] text-[#5e735c]'
+                }`}
+              >
+                <Layers className="w-4 h-4 shrink-0" />
               </button>
             </div>
 
@@ -310,6 +335,23 @@ export const TopNavbar: React.FC = () => {
             <span className="hidden sm:inline">Reset Chat</span>
           </Button>
         )}
+
+        {/* Theme Mode Switcher */}
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          onClick={toggleTheme}
+          title={theme === 'dark' ? 'Ubah ke Light Mode' : 'Ubah ke Dark Mode'}
+          aria-label="Ubah tema tampilan"
+          className="rotate-1 hover:rotate-0 h-9 w-9 sm:h-10 sm:w-10 p-0 rounded-[4px] border border-[#cbbba7] bg-[#fcf9f4] hover:bg-[#f4ece0] text-[#26221e] shadow-[2px_3px_0px_#dfd4c3] shrink-0 cursor-pointer"
+        >
+          {theme === 'dark' ? (
+            <Sun className="w-4 h-4 text-[#c98b93]" />
+          ) : (
+            <Moon className="w-4 h-4 text-[#5e735c]" />
+          )}
+        </Button>
       </div>
     </header>
   );

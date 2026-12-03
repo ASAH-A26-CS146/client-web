@@ -20,11 +20,14 @@ import type {
   AppRouteId,
   CanvasAssetsProgress,
   CanvasContextValue,
+  CanvasLayerSummary,
   CatalogCategory,
   ChatErrorState,
   ChatMessage,
+  FillerAssetItem,
   FlowerAssetItem,
   KatalogProduct,
+  OtherAssetItem,
   StoreSettings,
   ThemeMode,
   WorkshopSession,
@@ -35,11 +38,17 @@ import { preloadCanvasAssets } from '../utils/assetPreloader';
 import { exportBrandedBouquetImage } from '../utils/canvasExporter';
 import {
   applyObjectConstraints,
+  buildLayerSummaries,
   computeNormalizedScale,
   enforceLayerOrder,
+  getLayerRole,
+  getObjectCategory,
   getObjectMeta,
+  isOtherObject,
   isWrappingObject,
   loadFabricImageSafe,
+  moveObjectInZone,
+  resolveFrontLayerOpacity,
   syncWrappingPartner,
 } from '../utils/canvasLayerManager';
 
@@ -103,7 +112,9 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Dynamic Assets & Catalog State (loaded via assetService.ts & cached in memory)
   const [flowers, setFlowers] = useState<FlowerAssetItem[]>([]);
+  const [fillers, setFillers] = useState<FillerAssetItem[]>([]);
   const [wrappings, setWrappings] = useState<WrappingAssetItem[]>([]);
+  const [others, setOthers] = useState<OtherAssetItem[]>([]);
   const [catalogProducts, setCatalogProducts] = useState<KatalogProduct[]>([]);
   const [isAssetsLoading, setIsAssetsLoading] = useState<boolean>(true);
   const [isCanvasAssetsReady, setIsCanvasAssetsReady] = useState<boolean>(false);
@@ -141,11 +152,17 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [activeCategory, setActiveCategory] = useState<CatalogCategory>('bunga');
   const [isPriceModalOpen, setIsPriceModalOpen] = useState<boolean>(false);
   const [itemCount, setItemCount] = useState<number>(0);
+  const [isLayerPanelOpen, setIsLayerPanelOpen] = useState<boolean>(false);
+  const [layerItems, setLayerItems] = useState<CanvasLayerSummary[]>([]);
 
-  // Calibrated artboard dimensions (520x580)
+  const toggleLayerPanel = useCallback(() => {
+    setIsLayerPanelOpen((prev) => !prev);
+  }, []);
+
+  // Calibrated 1:1 square artboard dimensions (540x540)
   const [artboardSize] = useState<{ width: number; height: number }>({
-    width: 520,
-    height: 580,
+    width: 540,
+    height: 540,
   });
   const [zoom, setZoom] = useState<number>(100);
 
@@ -171,17 +188,39 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     void (async () => {
       try {
-        const [loadedFlowers, loadedWrappings] = await Promise.all([
-          assetService.getFlowers(),
-          assetService.getWrappings(),
-        ]);
-        setFlowers(loadedFlowers);
-        setWrappings(loadedWrappings);
+        const loadOptionalAsset = async <T,>(
+          fetcher: () => Promise<T[]>,
+          label: string
+        ): Promise<T[]> => {
+          try {
+            return await fetcher();
+          } catch (err) {
+            if (err instanceof ApiClientError && err.statusCode === 404) {
+              console.warn(`[CanvasContext] Endpoint ${label} belum tersedia (404), menggunakan daftar kosong.`);
+              return [];
+            }
+            throw err;
+          }
+        };
 
-        // Full Asset Preloading Gate: tunggu seluruh gambar bunga & wrapping selesai dimuat ke memori
+        const [loadedFlowers, loadedFillers, loadedWrappings, loadedOthers] =
+          await Promise.all([
+            assetService.getFlowers(),
+            loadOptionalAsset(() => assetService.getFillers(), 'fillers'),
+            assetService.getWrappings(),
+            loadOptionalAsset(() => assetService.getOthers(), 'others'),
+          ]);
+        setFlowers(loadedFlowers);
+        setFillers(loadedFillers);
+        setWrappings(loadedWrappings);
+        setOthers(loadedOthers);
+
+        // Full Asset Preloading Gate: tunggu seluruh gambar bunga, filler, wrapping, & others selesai dimuat ke memori
         await preloadCanvasAssets(
           loadedFlowers,
+          loadedFillers,
           loadedWrappings,
+          loadedOthers,
           (progress) => {
             setCanvasAssetsProgress(progress);
           }
@@ -378,12 +417,17 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [storeSettings]);
 
   const syncItemCount = useCallback(() => {
-    if (!canvas) return;
+    if (!canvas) {
+      setItemCount(0);
+      setLayerItems([]);
+      return;
+    }
     const objects = canvas.getObjects().filter((obj) => !getObjectMeta(obj).isArtboard);
     const backWrappings = objects.filter(
       (obj) => getObjectMeta(obj).wrappingRole === 'wrapping-back'
     ).length;
     setItemCount(Math.max(0, objects.length - backWrappings));
+    setLayerItems(buildLayerSummaries(canvas, canvas.getActiveObject() || null));
   }, [canvas]);
 
   const handleAfterHistoryRestore = useCallback(
@@ -419,6 +463,7 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setActiveObject(null);
         setActiveObjectName(null);
         setActiveObjectCategory(null);
+        setLayerItems(buildLayerSummaries(canvas, null));
         return;
       }
 
@@ -428,15 +473,17 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setActiveObject(null);
         setActiveObjectName(null);
         setActiveObjectCategory(null);
+        setLayerItems(buildLayerSummaries(canvas, null));
         return;
       }
 
       const meta = getObjectMeta(active);
-      const cat: CatalogCategory = isWrappingObject(active) ? 'wrapping' : 'bunga';
+      const cat: CatalogCategory = getObjectCategory(active);
 
       setActiveObject(active);
       setActiveObjectName(meta.assetName || meta.name || 'Elemen Buket');
       setActiveObjectCategory(cat);
+      setLayerItems(buildLayerSummaries(canvas, active));
     };
 
     const handleRealtimeTransform = (e: { target?: FabricObject }) => {
@@ -446,8 +493,8 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (isWrappingObject(target)) {
         // Real-time 100% identical sync between Depan.png and Belakang.png on every frame
         syncWrappingPartner(canvas, target);
-      } else {
-        // Strict No-Scale guard for Bunga
+      } else if (!isOtherObject(target)) {
+        // Strict No-Scale guard for Bunga & Fillers
         const meta = getObjectMeta(target);
         if (typeof meta.lockedScale === 'number') {
           target.set({
@@ -513,7 +560,7 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [canvas, saveHistory, syncItemCount, isHistoryProcessingRef]);
 
-  // Add a Flower (Bunga) — strictly NO-SCALE and sandwiched between Wrapping
+  // Add a Flower (Bunga) - strictly NO-SCALE and sandwiched between Wrapping
   const addFlowerAsset = useCallback(
     async (asset: FlowerAssetItem) => {
       if (!canvas) return;
@@ -536,8 +583,10 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         angle: randomAngle,
       });
 
+      const uid = createUid(asset.id);
       Object.assign(img, {
-        id: createUid(asset.id),
+        id: uid,
+        layerId: uid,
         name: asset.name,
         assetName: asset.name,
         fileName: asset.fileName,
@@ -545,6 +594,119 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         unitPrice: asset.unitPrice,
         assetCategory: 'bunga',
         category: 'bunga',
+        layerRole: 'flower',
+        isLocked: false,
+        targetMaxDimension: targetDim,
+      });
+
+      isBatchUpdatingRef.current = true;
+      try {
+        applyObjectConstraints(img, targetDim);
+        canvas.add(img);
+        enforceLayerOrder(canvas);
+        canvas.setActiveObject(img);
+        canvas.requestRenderAll();
+      } finally {
+        isBatchUpdatingRef.current = false;
+      }
+
+      syncItemCount();
+      saveHistory();
+    },
+    [canvas, artboardSize, syncItemCount, saveHistory]
+  );
+
+  // Add a Filler (Fillers) - strictly NO-SCALE and sandwiched between Wrapping alongside Bunga
+  const addFillerAsset = useCallback(
+    async (asset: FillerAssetItem) => {
+      if (!canvas) return;
+
+      const targetDim =
+        typeof asset.defaultHeightPx === 'number' && asset.defaultHeightPx > 40
+          ? asset.defaultHeightPx
+          : 155;
+
+      const img = await loadFabricImageSafe(asset.imageUrl);
+      const randomOffsetX = Math.round((Math.random() - 0.5) * 30);
+      const randomOffsetY = Math.round((Math.random() - 0.5) * 30);
+      const randomAngle = Math.round((Math.random() - 0.5) * 14);
+
+      img.set({
+        left: artboardSize.width / 2 + randomOffsetX,
+        top: artboardSize.height / 2 - 15 + randomOffsetY,
+        originX: 'center',
+        originY: 'center',
+        angle: randomAngle,
+      });
+
+      const uid = createUid(`filler-${asset.id}`);
+      Object.assign(img, {
+        id: uid,
+        layerId: uid,
+        name: asset.name,
+        assetName: asset.name,
+        fileName: asset.fileName,
+        assetId: asset.id,
+        unitPrice: asset.unitPrice,
+        assetCategory: 'fillers',
+        category: 'fillers',
+        layerRole: 'filler',
+        isLocked: false,
+        targetMaxDimension: targetDim,
+      });
+
+      isBatchUpdatingRef.current = true;
+      try {
+        applyObjectConstraints(img, targetDim);
+        canvas.add(img);
+        enforceLayerOrder(canvas);
+        canvas.setActiveObject(img);
+        canvas.requestRenderAll();
+      } finally {
+        isBatchUpdatingRef.current = false;
+      }
+
+      syncItemCount();
+      saveHistory();
+    },
+    [canvas, artboardSize, syncItemCount, saveHistory]
+  );
+
+  // Add an Other asset (Pita & Aksesoris) - ALWAYS Top-Locked above wrapping-front
+  const addOtherAsset = useCallback(
+    async (asset: OtherAssetItem) => {
+      if (!canvas) return;
+
+      const targetDim =
+        typeof asset.defaultHeightPx === 'number' && asset.defaultHeightPx > 40
+          ? asset.defaultHeightPx
+          : 140;
+
+      const img = await loadFabricImageSafe(asset.imageUrl);
+      const randomOffsetX = Math.round((Math.random() - 0.5) * 20);
+      const randomOffsetY = Math.round((Math.random() - 0.5) * 20);
+
+      img.set({
+        left: artboardSize.width / 2 + randomOffsetX,
+        top: artboardSize.height / 2 + 55 + randomOffsetY,
+        originX: 'center',
+        originY: 'center',
+        angle: 0,
+      });
+
+      const uid = createUid(`other-${asset.id}`);
+      Object.assign(img, {
+        id: uid,
+        layerId: uid,
+        name: asset.name,
+        assetName: asset.name,
+        fileName: asset.fileName,
+        assetId: asset.id,
+        unitPrice: asset.unitPrice,
+        assetCategory: 'others',
+        category: 'others',
+        layerRole: 'other',
+        isLocked: false,
         targetMaxDimension: targetDim,
       });
 
@@ -612,6 +774,9 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
         const sharedScale = computeNormalizedScale(frontImg, preservedTargetDim);
         const groupId = createUid(`wrap-group-${wrapping.id}`);
+        const resolvedFrontOpacity = resolveFrontLayerOpacity(
+          wrapping.frontLayerOpacity
+        );
 
         const commonTransform = {
           left: preservedLeft,
@@ -624,35 +789,49 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           flipX: preservedFlipX,
         };
 
-        backImg.set(commonTransform);
+        backImg.set({
+          ...commonTransform,
+          opacity: 1,
+        });
         Object.assign(backImg, {
           id: `${groupId}-back`,
+          layerId: groupId,
           name: `Wrapping ${wrapping.name}`,
           assetName: wrapping.name,
           assetId: wrapping.id,
           wrappingId: wrapping.id,
           wrappingName: wrapping.name,
+          frontLayerOpacity: resolvedFrontOpacity,
           basePrice: wrapping.basePrice,
           assetCategory: 'wrapping',
           category: 'wrapping',
+          layerRole: 'wrapping-back',
           wrappingRole: 'wrapping-back',
           wrappingGroupId: groupId,
+          isLocked: false,
           targetMaxDimension: defaultWrapDim,
         });
 
-        frontImg.set(commonTransform);
+        frontImg.set({
+          ...commonTransform,
+          opacity: resolvedFrontOpacity,
+        });
         Object.assign(frontImg, {
           id: `${groupId}-front`,
+          layerId: groupId,
           name: `Wrapping ${wrapping.name}`,
           assetName: wrapping.name,
           assetId: wrapping.id,
           wrappingId: wrapping.id,
           wrappingName: wrapping.name,
+          frontLayerOpacity: resolvedFrontOpacity,
           basePrice: wrapping.basePrice,
           assetCategory: 'wrapping',
           category: 'wrapping',
+          layerRole: 'wrapping-front',
           wrappingRole: 'wrapping-front',
           wrappingGroupId: groupId,
+          isLocked: false,
           targetMaxDimension: defaultWrapDim,
         });
 
@@ -663,7 +842,7 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         enforceLayerOrder(canvas);
         syncWrappingPartner(canvas, frontImg);
 
-        canvas.setActiveObject(frontImg);
+        canvas.setActiveObject(resolvedFrontOpacity > 0 ? frontImg : backImg);
         canvas.requestRenderAll();
       } finally {
         isBatchUpdatingRef.current = false;
@@ -675,46 +854,142 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [canvas, artboardSize, syncItemCount, saveHistory]
   );
 
-  // Layer Up for Bunga (clamped strictly below wrapping-front)
+  // Layer Up within allowed zone (Bunga/Fillers clamped below wrapping-front; Others clamped above wrapping-front)
   const bringForward = useCallback(() => {
     if (!canvas || !activeObject || getObjectMeta(activeObject).isArtboard) return;
     if (isWrappingObject(activeObject)) return;
 
-    const objects = canvas.getObjects();
-    const currentIdx = objects.indexOf(activeObject);
-    const hasFrontWrapping = objects.some(
-      (o) => getObjectMeta(o).wrappingRole === 'wrapping-front'
-    );
-    const maxAllowedIdx = hasFrontWrapping ? objects.length - 2 : objects.length - 1;
-
-    if (currentIdx < maxAllowedIdx) {
-      canvas.bringObjectForward(activeObject);
+    if (moveObjectInZone(canvas, activeObject, 'up')) {
+      syncItemCount();
+      saveHistory();
     }
-    enforceLayerOrder(canvas);
-    canvas.requestRenderAll();
-    saveHistory();
-  }, [canvas, activeObject, saveHistory]);
+  }, [canvas, activeObject, syncItemCount, saveHistory]);
 
-  // Layer Down for Bunga (clamped strictly above wrapping-back and artboard)
+  // Layer Down within allowed zone (Others NEVER descend below wrapping-front; Bunga/Fillers NEVER descend below wrapping-back)
   const sendBackward = useCallback(() => {
     if (!canvas || !activeObject || getObjectMeta(activeObject).isArtboard) return;
     if (isWrappingObject(activeObject)) return;
 
-    const objects = canvas.getObjects();
-    const currentIdx = objects.indexOf(activeObject);
-    const hasArtboard = objects.some((o) => getObjectMeta(o).isArtboard);
-    const backWrappingCount = objects.filter(
-      (o) => getObjectMeta(o).wrappingRole === 'wrapping-back'
-    ).length;
-    const minAllowedIdx = (hasArtboard ? 1 : 0) + backWrappingCount;
-
-    if (currentIdx > minAllowedIdx) {
-      canvas.sendObjectBackwards(activeObject);
+    if (moveObjectInZone(canvas, activeObject, 'down')) {
+      syncItemCount();
+      saveHistory();
     }
-    enforceLayerOrder(canvas);
-    canvas.requestRenderAll();
-    saveHistory();
-  }, [canvas, activeObject, saveHistory]);
+  }, [canvas, activeObject, syncItemCount, saveHistory]);
+
+  const findLayerObjectsById = useCallback(
+    (layerId: string): FabricObject[] => {
+      if (!canvas) return [];
+      const objects = canvas
+        .getObjects()
+        .filter((obj) => !getObjectMeta(obj).isArtboard);
+
+      const matched = objects.filter((obj) => {
+        const meta = getObjectMeta(obj);
+        if (isWrappingObject(obj)) {
+          const groupKey =
+            meta.wrappingGroupId || meta.wrappingId || meta.id || 'wrapping';
+          return groupKey === layerId || meta.layerId === layerId;
+        }
+        return meta.layerId === layerId || meta.id === layerId;
+      });
+      return matched;
+    },
+    [canvas]
+  );
+
+  const selectLayerById = useCallback(
+    (layerId: string) => {
+      if (!canvas) return;
+      const targets = findLayerObjectsById(layerId);
+      if (targets.length === 0) return;
+
+      const selectableTarget =
+        targets.find((obj) => obj.selectable && obj.evented) ?? targets[0];
+      if (!selectableTarget.visible) {
+        targets.forEach((obj) => obj.set('visible', true));
+      }
+      canvas.setActiveObject(selectableTarget);
+      canvas.requestRenderAll();
+      setLayerItems(buildLayerSummaries(canvas, selectableTarget));
+    },
+    [canvas, findLayerObjectsById]
+  );
+
+  const moveLayerById = useCallback(
+    (layerId: string, direction: 'up' | 'down') => {
+      if (!canvas) return;
+      const targets = findLayerObjectsById(layerId);
+      if (targets.length === 0) return;
+
+      const target = targets[0];
+      if (moveObjectInZone(canvas, target, direction)) {
+        syncItemCount();
+        saveHistory();
+      }
+    },
+    [canvas, findLayerObjectsById, syncItemCount, saveHistory]
+  );
+
+  const toggleLayerVisibility = useCallback(
+    (layerId: string) => {
+      if (!canvas) return;
+      const targets = findLayerObjectsById(layerId);
+      if (targets.length === 0) return;
+
+      const nextVisible = targets[0].visible === false;
+      targets.forEach((obj) => {
+        obj.set('visible', nextVisible);
+      });
+      if (!nextVisible && activeObject && targets.includes(activeObject)) {
+        canvas.discardActiveObject();
+      }
+      canvas.requestRenderAll();
+      syncItemCount();
+      saveHistory();
+    },
+    [canvas, findLayerObjectsById, activeObject, syncItemCount, saveHistory]
+  );
+
+  const toggleLayerLock = useCallback(
+    (layerId: string) => {
+      if (!canvas) return;
+      const targets = findLayerObjectsById(layerId);
+      if (targets.length === 0) return;
+
+      const nextLocked = !Boolean(getObjectMeta(targets[0]).isLocked);
+      targets.forEach((obj) => {
+        Object.assign(obj, { isLocked: nextLocked });
+        applyObjectConstraints(obj);
+      });
+      canvas.requestRenderAll();
+      syncItemCount();
+      saveHistory();
+    },
+    [canvas, findLayerObjectsById, syncItemCount, saveHistory]
+  );
+
+  const deleteLayerById = useCallback(
+    (layerId: string) => {
+      if (!canvas) return;
+      const targets = findLayerObjectsById(layerId);
+      if (targets.length === 0) return;
+
+      isBatchUpdatingRef.current = true;
+      try {
+        targets.forEach((obj) => canvas.remove(obj));
+        if (activeObject && targets.includes(activeObject)) {
+          canvas.discardActiveObject();
+        }
+        canvas.requestRenderAll();
+      } finally {
+        isBatchUpdatingRef.current = false;
+      }
+
+      syncItemCount();
+      saveHistory();
+    },
+    [canvas, findLayerObjectsById, activeObject, syncItemCount, saveHistory]
+  );
 
   // Flip Horizontal (flips both Depan & Belakang simultaneously if Wrapping is selected)
   const flipHorizontal = useCallback(() => {
@@ -748,17 +1023,23 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       scaleY: lockedScale,
     });
 
+    const clonedId = createUid(meta.assetId || 'clone');
+    const role = getLayerRole(activeObject);
+    const cat = getObjectCategory(activeObject);
     Object.assign(cloned, {
-      id: createUid(meta.assetId || 'clone'),
-      name: meta.name || 'Bunga',
-      assetName: meta.assetName || meta.name || 'Bunga',
+      id: clonedId,
+      layerId: clonedId,
+      name: meta.name || 'Elemen',
+      assetName: meta.assetName || meta.name || 'Elemen',
       fileName: meta.fileName,
       assetId: meta.assetId,
       unitPrice: meta.unitPrice,
-      assetCategory: 'bunga',
-      category: 'bunga',
+      assetCategory: cat,
+      category: cat,
+      layerRole: role,
+      isLocked: false,
       targetMaxDimension: meta.targetMaxDimension,
-      lockedScale,
+      lockedScale: isOtherObject(activeObject) ? undefined : lockedScale,
     });
 
     isBatchUpdatingRef.current = true;
@@ -909,7 +1190,9 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         isNavDrawerOpen,
         setIsNavDrawerOpen,
         flowers,
+        fillers,
         wrappings,
+        others,
         catalogProducts,
         isAssetsLoading,
         isCanvasAssetsReady,
@@ -951,13 +1234,24 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         fitToScreen,
         setFitToScreenFn,
         itemCount,
+        isLayerPanelOpen,
+        setIsLayerPanelOpen,
+        toggleLayerPanel,
+        layerItems,
+        selectLayerById,
+        moveLayerById,
+        toggleLayerVisibility,
+        toggleLayerLock,
+        deleteLayerById,
         canUndo,
         canRedo,
         undo,
         redo,
         saveHistory,
         addFlowerAsset,
+        addFillerAsset,
         addOrReplaceWrapping,
+        addOtherAsset,
         bringForward,
         sendBackward,
         flipHorizontal,

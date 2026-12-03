@@ -1,4 +1,9 @@
-import type { FlowerAssetItem, WrappingAssetItem } from '../types/api.types';
+import type {
+  FillerAssetItem,
+  FlowerAssetItem,
+  OtherAssetItem,
+  WrappingAssetItem,
+} from '../types/api.types';
 
 export interface AssetPreloadProgress {
   loadedCount: number;
@@ -79,12 +84,14 @@ function loadSingleImageWithCors(url: string): Promise<HTMLImageElement | null> 
 }
 
 /**
- * Memuat seluruh URL gambar bunga (imageUrl, thumbnailUrl) dan wrapping (frontImageUrl, backImageUrl)
+ * Memuat seluruh URL gambar bunga, filler, wrapping (frontImageUrl, backImageUrl), dan others
  * secara paralel ke memori browser dengan `crossOrigin = 'anonymous'` sebelum kanvas dibuka.
  */
 export async function preloadCanvasAssets(
   flowers: FlowerAssetItem[],
+  fillers: FillerAssetItem[],
   wrappings: WrappingAssetItem[],
+  others: OtherAssetItem[],
   onProgress?: (progress: AssetPreloadProgress) => void
 ): Promise<void> {
   const urlSet = new Set<string>();
@@ -94,9 +101,19 @@ export async function preloadCanvasAssets(
     if (flower.thumbnailUrl) urlSet.add(flower.thumbnailUrl);
   }
 
+  for (const filler of fillers) {
+    if (filler.imageUrl) urlSet.add(filler.imageUrl);
+    if (filler.thumbnailUrl) urlSet.add(filler.thumbnailUrl);
+  }
+
   for (const wrap of wrappings) {
     if (wrap.frontImageUrl) urlSet.add(wrap.frontImageUrl);
     if (wrap.backImageUrl) urlSet.add(wrap.backImageUrl);
+  }
+
+  for (const other of others) {
+    if (other.imageUrl) urlSet.add(other.imageUrl);
+    if (other.thumbnailUrl) urlSet.add(other.thumbnailUrl);
   }
 
   const urls = Array.from(urlSet);

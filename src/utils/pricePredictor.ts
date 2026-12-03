@@ -8,7 +8,12 @@ import type {
   WrappingEstimateItem,
   WrappingSizeTier,
 } from '../types/canvas.types';
-import { getObjectMeta, isWrappingObject } from './canvasLayerManager';
+import {
+  getObjectMeta,
+  isFillerObject,
+  isOtherObject,
+  isWrappingObject,
+} from './canvasLayerManager';
 import { formatRupiah } from './formatters';
 
 export { formatRupiah };
@@ -57,8 +62,14 @@ export function predictBouquetPrice(
       flowers: [],
       totalStems: 0,
       flowersSubtotal: 0,
+      fillers: [],
+      totalFillers: 0,
+      fillersSubtotal: 0,
       wrapping: null,
       wrappingSubtotal: 0,
+      others: [],
+      totalOthers: 0,
+      othersSubtotal: 0,
       arrangementFee: 0,
       complexityLabel: 'Simple',
       totalEstimatedPrice: 0,
@@ -68,13 +79,53 @@ export function predictBouquetPrice(
   }
 
   const rules = pricingRules ?? DEFAULT_PRICING_RULES;
-  const objects = canvas.getObjects().filter((obj) => !getObjectMeta(obj).isArtboard);
+  const objects = canvas
+    .getObjects()
+    .filter((obj) => !getObjectMeta(obj).isArtboard && obj.visible !== false);
 
-  // 1. Aggregate Flower Stems by Name
+  // 1. Aggregate Flower, Filler, and Other items by assetId/name
   const flowerMap = new Map<
     string,
     { assetId: string; name: string; quantity: number; unitPrice: number }
   >();
+  const fillerMap = new Map<
+    string,
+    { assetId: string; name: string; quantity: number; unitPrice: number }
+  >();
+  const otherMap = new Map<
+    string,
+    { assetId: string; name: string; quantity: number; unitPrice: number }
+  >();
+
+  const aggregateLineItem = (
+    targetMap: Map<
+      string,
+      { assetId: string; name: string; quantity: number; unitPrice: number }
+    >,
+    meta: ReturnType<typeof getObjectMeta>,
+    fallbackName: string
+  ) => {
+    const itemName = meta.assetName || meta.name || fallbackName;
+    const key = (meta.assetId || itemName).toLowerCase();
+    const itemUnitPrice =
+      typeof meta.unitPrice === 'number' && meta.unitPrice > 0
+        ? meta.unitPrice
+        : 0;
+    const existing = targetMap.get(key);
+    if (existing) {
+      existing.quantity += 1;
+      if (itemUnitPrice > 0 && existing.unitPrice === 0) {
+        existing.unitPrice = itemUnitPrice;
+      }
+    } else {
+      targetMap.set(key, {
+        assetId: meta.assetId || key,
+        name: itemName,
+        quantity: 1,
+        unitPrice: itemUnitPrice,
+      });
+    }
+  };
 
   let detectedWrapping: WrappingEstimateItem | null = null;
 
@@ -123,48 +174,63 @@ export function predictBouquetPrice(
       continue;
     }
 
-    // Flower item
-    const flowerName = meta.assetName || meta.name || 'Bunga';
-    const key = (meta.assetId || flowerName).toLowerCase();
-    const itemUnitPrice =
-      typeof meta.unitPrice === 'number' && meta.unitPrice > 0
-        ? meta.unitPrice
-        : 0;
-    const existing = flowerMap.get(key);
-    if (existing) {
-      existing.quantity += 1;
-      if (itemUnitPrice > 0 && existing.unitPrice === 0) {
-        existing.unitPrice = itemUnitPrice;
-      }
-    } else {
-      flowerMap.set(key, {
-        assetId: meta.assetId || key,
-        name: flowerName,
-        quantity: 1,
-        unitPrice: itemUnitPrice,
-      });
+    if (isOtherObject(obj)) {
+      aggregateLineItem(otherMap, meta, 'Aksesoris');
+      continue;
     }
+
+    if (isFillerObject(obj)) {
+      aggregateLineItem(fillerMap, meta, 'Filler');
+      continue;
+    }
+
+    // Flower item
+    aggregateLineItem(flowerMap, meta, 'Bunga');
   }
 
-  const flowers: FlowerLineItem[] = Array.from(flowerMap.values()).map((item) => ({
-    assetId: item.assetId,
-    name: item.name,
-    quantity: item.quantity,
-    unitPrice: item.unitPrice,
-    subtotal: item.unitPrice * item.quantity,
-  }));
+  const toLineItems = (
+    sourceMap: Map<
+      string,
+      { assetId: string; name: string; quantity: number; unitPrice: number }
+    >
+  ): FlowerLineItem[] =>
+    Array.from(sourceMap.values()).map((item) => ({
+      assetId: item.assetId,
+      name: item.name,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      subtotal: item.unitPrice * item.quantity,
+    }));
+
+  const flowers = toLineItems(flowerMap);
+  const fillers = toLineItems(fillerMap);
+  const others = toLineItems(otherMap);
 
   const totalStems = flowers.reduce((sum, f) => sum + f.quantity, 0);
   const flowersSubtotal = flowers.reduce((sum, f) => sum + f.subtotal, 0);
+  const totalFillers = fillers.reduce((sum, f) => sum + f.quantity, 0);
+  const fillersSubtotal = fillers.reduce((sum, f) => sum + f.subtotal, 0);
+  const totalOthers = others.reduce((sum, f) => sum + f.quantity, 0);
+  const othersSubtotal = others.reduce((sum, f) => sum + f.subtotal, 0);
   const wrappingSubtotal = detectedWrapping ? detectedWrapping.price : 0;
 
-  const hasAnyItem = totalStems > 0 || Boolean(detectedWrapping);
+  const hasAnyItem =
+    totalStems > 0 ||
+    totalFillers > 0 ||
+    totalOthers > 0 ||
+    Boolean(detectedWrapping);
   const arrangementFee = hasAnyItem ? rules.baseArrangementFee : 0;
 
+  const totalDecorCount = totalStems + totalFillers;
   const complexityLabel: PriceEstimateResult['complexityLabel'] =
-    totalStems >= 8 ? 'Grand Bouquet' : totalStems >= 4 ? 'Balanced' : 'Simple';
+    totalDecorCount >= 8 ? 'Grand Bouquet' : totalDecorCount >= 4 ? 'Balanced' : 'Simple';
 
-  const totalEstimatedPrice = flowersSubtotal + wrappingSubtotal + arrangementFee;
+  const totalEstimatedPrice =
+    flowersSubtotal +
+    fillersSubtotal +
+    wrappingSubtotal +
+    othersSubtotal +
+    arrangementFee;
   const variance = hasAnyItem
     ? Math.round((totalEstimatedPrice * rules.priceRangeTolerancePercent) / 100)
     : 0;
@@ -175,8 +241,14 @@ export function predictBouquetPrice(
     flowers,
     totalStems,
     flowersSubtotal,
+    fillers,
+    totalFillers,
+    fillersSubtotal,
     wrapping: detectedWrapping,
     wrappingSubtotal,
+    others,
+    totalOthers,
+    othersSubtotal,
     arrangementFee,
     complexityLabel,
     totalEstimatedPrice,
@@ -204,9 +276,31 @@ export function buildWhatsAppOrderUrl(params: {
           .join('\n')
       : '- (Belum ada bunga dipilih)';
 
+  const fillerSection =
+    estimate.fillers.length > 0
+      ? [
+          '',
+          '*Fillers:*',
+          estimate.fillers
+            .map((f) => `- ${f.name} (${f.quantity} pcs)`)
+            .join('\n'),
+        ]
+      : [];
+
   const wrappingLine = estimate.wrapping
     ? `- Varian: ${estimate.wrapping.variantName} (Ukuran: ${estimate.wrapping.sizeTier})`
     : '- Tanpa Wrapping';
+
+  const otherSection =
+    estimate.others.length > 0
+      ? [
+          '',
+          '*Aksesoris (Others):*',
+          estimate.others
+            .map((o) => `- ${o.name} (${o.quantity} pcs)`)
+            .join('\n'),
+        ]
+      : [];
 
   const cleanName = customerName.trim() || '-';
   const cleanNote = greetingNote.replace(/\r\n/g, '\n').trim() || '-';
@@ -219,9 +313,11 @@ export function buildWhatsAppOrderUrl(params: {
     '',
     '*Komposisi Bunga:*',
     flowerLines,
+    ...fillerSection,
     '',
     '*Wrapping:*',
     wrappingLine,
+    ...otherSection,
     '',
     `*Estimasi Harga AI:* ${formatRupiah(estimate.totalEstimatedPrice)}`,
     `*Nama Pemesan:* ${cleanName}`,

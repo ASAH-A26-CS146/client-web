@@ -4,7 +4,12 @@ import {
   type FabricObject,
   FabricObject as FabricObjectClass,
 } from 'fabric';
-import type { CatalogCategory, WrappingRole } from '../types/canvas.types';
+import type {
+  CanvasLayerRole,
+  CanvasLayerSummary,
+  CatalogCategory,
+  WrappingRole,
+} from '../types/canvas.types';
 import { getPreloadedImage } from './assetPreloader';
 
 /**
@@ -35,6 +40,17 @@ export async function loadFabricImageSafe(url: string): Promise<FabricImage> {
   }
 }
 
+/**
+ * Menormalisasi nilai opasitas lapisan depan wrapping (`frontLayerOpacity` dari GET /assets/wrappings).
+ * Nilai valid di-clamp ketat ke rentang [0, 1]; jika undefined/null/NaN gunakan fallback 1.
+ */
+export function resolveFrontLayerOpacity(rawOpacity?: number | null): number {
+  if (typeof rawOpacity === 'number' && Number.isFinite(rawOpacity)) {
+    return Math.min(1, Math.max(0, rawOpacity));
+  }
+  return 1;
+}
+
 export const CUSTOM_SERIALIZED_PROPS = [
   'id',
   'name',
@@ -47,6 +63,12 @@ export const CUSTOM_SERIALIZED_PROPS = [
   'wrappingGroupId',
   'wrappingId',
   'wrappingName',
+  'layerRole',
+  'layerId',
+  'isLocked',
+  'frontLayerOpacity',
+  'opacity',
+  'visible',
   'unitPrice',
   'basePrice',
   'isArtboard',
@@ -54,6 +76,9 @@ export const CUSTOM_SERIALIZED_PROPS = [
   'evented',
   'lockedScale',
   'targetMaxDimension',
+  'lockMovementX',
+  'lockMovementY',
+  'lockRotation',
   'lockScalingX',
   'lockScalingY',
   'lockUniScaling',
@@ -89,6 +114,10 @@ export interface CustomFabricMeta {
   wrappingGroupId?: string;
   wrappingId?: string;
   wrappingName?: string;
+  layerRole?: CanvasLayerRole;
+  layerId?: string;
+  isLocked?: boolean;
+  frontLayerOpacity?: number;
   unitPrice?: number;
   basePrice?: number;
   isArtboard?: boolean;
@@ -106,9 +135,48 @@ export function isWrappingObject(obj: FabricObject | null | undefined): boolean 
   return (
     meta.assetCategory === 'wrapping' ||
     meta.category === 'wrapping' ||
+    meta.layerRole === 'wrapping-front' ||
+    meta.layerRole === 'wrapping-back' ||
     meta.wrappingRole === 'wrapping-front' ||
     meta.wrappingRole === 'wrapping-back'
   );
+}
+
+export function isFillerObject(obj: FabricObject | null | undefined): boolean {
+  if (!obj) return false;
+  const meta = getObjectMeta(obj);
+  return (
+    meta.layerRole === 'filler' ||
+    meta.assetCategory === 'fillers' ||
+    meta.category === 'fillers'
+  );
+}
+
+export function isOtherObject(obj: FabricObject | null | undefined): boolean {
+  if (!obj) return false;
+  const meta = getObjectMeta(obj);
+  return (
+    meta.layerRole === 'other' ||
+    meta.assetCategory === 'others' ||
+    meta.category === 'others'
+  );
+}
+
+export function getLayerRole(obj: FabricObject): CanvasLayerRole {
+  const meta = getObjectMeta(obj);
+  if (meta.layerRole) return meta.layerRole;
+  if (meta.wrappingRole === 'wrapping-front') return 'wrapping-front';
+  if (meta.wrappingRole === 'wrapping-back') return 'wrapping-back';
+  if (isOtherObject(obj)) return 'other';
+  if (isFillerObject(obj)) return 'filler';
+  return 'flower';
+}
+
+export function getObjectCategory(obj: FabricObject): CatalogCategory {
+  if (isWrappingObject(obj)) return 'wrapping';
+  if (isOtherObject(obj)) return 'others';
+  if (isFillerObject(obj)) return 'fillers';
+  return 'bunga';
 }
 
 /**
@@ -147,6 +215,7 @@ export function applyObjectConstraints(obj: FabricObject, targetMaxDimension?: n
 
   const isCoarsePointer =
     typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+  const isLocked = Boolean(meta.isLocked);
 
   // Category: Wrapping (Unlocked Uniform Scale + Linked Pair)
   if (isWrappingObject(obj)) {
@@ -159,19 +228,23 @@ export function applyObjectConstraints(obj: FabricObject, targetMaxDimension?: n
     }
 
     const isFrontWrapping = meta.wrappingRole === 'wrapping-front';
+    const resolvedFrontOpacity = resolveFrontLayerOpacity(meta.frontLayerOpacity);
+    const isFrontInteractable = resolvedFrontOpacity > 0;
 
     obj.set({
-      selectable: true,
-      evented: true,
-      lockMovementX: false,
-      lockMovementY: false,
-      lockScalingX: false,
-      lockScalingY: false,
+      opacity: isFrontWrapping ? resolvedFrontOpacity : 1,
+      selectable: isFrontWrapping ? isFrontInteractable : true,
+      evented: isFrontWrapping ? isFrontInteractable : true,
+      lockMovementX: isLocked,
+      lockMovementY: isLocked,
+      lockRotation: isLocked,
+      lockScalingX: isLocked,
+      lockScalingY: isLocked,
       lockUniScaling: true,
       lockSkewingX: true,
       lockSkewingY: true,
       hasBorders: true,
-      hasControls: true,
+      hasControls: !isLocked,
       perPixelTargetFind: isFrontWrapping,
       targetFindTolerance: 4,
       transparentCorners: false,
@@ -205,7 +278,62 @@ export function applyObjectConstraints(obj: FabricObject, targetMaxDimension?: n
     return;
   }
 
-  // Category: Bunga -> STRICT NO-SCALE POLICY
+  // Category: Others (Pita & Aksesoris - Top-Locked above Wrapping, Uniform Scale Allowed)
+  if (isOtherObject(obj)) {
+    if (targetMaxDimension && (!obj.scaleX || obj.scaleX === 1)) {
+      const initialScale = computeNormalizedScale(obj, targetMaxDimension);
+      obj.set({
+        scaleX: initialScale,
+        scaleY: initialScale,
+      });
+    }
+
+    obj.set({
+      selectable: true,
+      evented: true,
+      lockMovementX: isLocked,
+      lockMovementY: isLocked,
+      lockRotation: isLocked,
+      lockScalingX: isLocked,
+      lockScalingY: isLocked,
+      lockUniScaling: true,
+      lockSkewingX: true,
+      lockSkewingY: true,
+      hasBorders: true,
+      hasControls: !isLocked,
+      perPixelTargetFind: false,
+      transparentCorners: false,
+      cornerColor: '#ec4899',
+      cornerStrokeColor: '#FFFFFF',
+      borderColor: '#ec4899',
+      cornerSize: isCoarsePointer ? 24 : 16,
+      touchCornerSize: 32,
+      padding: 6,
+      cornerStyle: 'circle',
+      borderScaleFactor: 2,
+      centeredRotation: true,
+      centeredScaling: true,
+    });
+
+    obj.setControlsVisibility({
+      tl: true,
+      tr: true,
+      bl: true,
+      br: true,
+      ml: false,
+      mt: false,
+      mr: false,
+      mb: false,
+      mtr: true,
+    });
+
+    if (obj.controls && obj.controls.mtr) {
+      obj.controls.mtr.offsetY = isCoarsePointer ? -36 : -28;
+    }
+    return;
+  }
+
+  // Category: Bunga & Fillers -> STRICT NO-SCALE POLICY
   if (targetMaxDimension && typeof meta.lockedScale !== 'number') {
     meta.targetMaxDimension = targetMaxDimension;
     meta.lockedScale = computeNormalizedScale(obj, targetMaxDimension);
@@ -222,15 +350,16 @@ export function applyObjectConstraints(obj: FabricObject, targetMaxDimension?: n
     scaleY: lockedScale,
     selectable: true,
     evented: true,
-    lockMovementX: false,
-    lockMovementY: false,
+    lockMovementX: isLocked,
+    lockMovementY: isLocked,
+    lockRotation: isLocked,
     lockScalingX: true,
     lockScalingY: true,
     lockUniScaling: true,
     lockSkewingX: true,
     lockSkewingY: true,
     hasBorders: true,
-    hasControls: true,
+    hasControls: !isLocked,
     perPixelTargetFind: false,
     transparentCorners: false,
     cornerColor: '#6366F1',
@@ -290,6 +419,7 @@ export function syncWrappingPartner(canvas: Canvas, sourceObj: FabricObject) {
       sourceRole && candMeta.wrappingRole && candMeta.wrappingRole !== sourceRole;
 
     if (isPartnerByGroup || isPartnerByRole) {
+      const isCandidateFront = candMeta.wrappingRole === 'wrapping-front';
       candidate.set({
         left: sourceObj.left,
         top: sourceObj.top,
@@ -300,6 +430,9 @@ export function syncWrappingPartner(canvas: Canvas, sourceObj: FabricObject) {
         flipY: sourceObj.flipY,
         originX: 'center',
         originY: 'center',
+        opacity: isCandidateFront
+          ? resolveFrontLayerOpacity(candMeta.frontLayerOpacity)
+          : 1,
       });
       candidate.setCoords();
     }
@@ -309,44 +442,171 @@ export function syncWrappingPartner(canvas: Canvas, sourceObj: FabricObject) {
 }
 
 /**
- * Enforces the Wrapping Sandwich Z-Index order on the canvas:
- * - Index 0: Artboard background surface (`isArtboard: true`)
- * - Lowest user layer (immediately above Artboard): `Belakang.png` (`wrappingRole: 'wrapping-back'`)
- * - Middle layers: All `Bunga` objects
- * - Highest layer (`objects.length - 1`): `Depan.png` (`wrappingRole: 'wrapping-front'`)
+ * Enforces the strict BloomCraft Layer Stack Z-Index order (bottom to top):
+ * 1. Index 0: Artboard background surface (`isArtboard: true`)
+ * 2. Lowest user layer: `wrapping-back`
+ * 3. Middle zone: All `flower` & `filler` objects (relative order preserved)
+ * 4. Front wrapping layer: `wrapping-front`
+ * 5. Top-Locked zone (absolute top): All `other` objects (ribbons & accessories, always above wrapping-front)
  */
 export function enforceLayerOrder(canvas: Canvas) {
   const objects = canvas.getObjects();
   if (objects.length <= 1) return;
 
-  const artboard = objects.find((o) => getObjectMeta(o).isArtboard);
+  const artboards = objects.filter((o) => getObjectMeta(o).isArtboard);
   const backWrappings = objects.filter(
-    (o) => getObjectMeta(o).wrappingRole === 'wrapping-back'
+    (o) => !getObjectMeta(o).isArtboard && getObjectMeta(o).wrappingRole === 'wrapping-back'
+  );
+  const middleItems = objects.filter(
+    (o) => !getObjectMeta(o).isArtboard && !isWrappingObject(o) && !isOtherObject(o)
   );
   const frontWrappings = objects.filter(
-    (o) => getObjectMeta(o).wrappingRole === 'wrapping-front'
+    (o) => !getObjectMeta(o).isArtboard && getObjectMeta(o).wrappingRole === 'wrapping-front'
+  );
+  const otherItems = objects.filter(
+    (o) => !getObjectMeta(o).isArtboard && isOtherObject(o)
   );
 
-  // 1. Keep artboard at absolute bottom (index 0)
-  if (artboard && canvas.getObjects().indexOf(artboard) !== 0) {
-    canvas.sendObjectToBack(artboard);
+  const desiredOrder = [
+    ...artboards,
+    ...backWrappings,
+    ...middleItems,
+    ...frontWrappings,
+    ...otherItems,
+  ];
+
+  desiredOrder.forEach((obj, targetIdx) => {
+    if (canvas.getObjects().indexOf(obj) !== targetIdx) {
+      canvas.moveObjectTo(obj, targetIdx);
+      obj.setCoords();
+    }
+  });
+}
+
+export const enforceLayerStack = enforceLayerOrder;
+
+/**
+ * Moves a target object one step up or down strictly inside its allowed Z-index zone:
+ * - Middle zone (`flower` / `filler`): clamped above `wrapping-back` and below `wrapping-front`.
+ * - Top zone (`other`): clamped strictly above `wrapping-front`.
+ * - `wrapping`: locked to its sandwich positions.
+ */
+export function moveObjectInZone(
+  canvas: Canvas,
+  targetObj: FabricObject,
+  direction: 'up' | 'down'
+): boolean {
+  if (getObjectMeta(targetObj).isArtboard || isWrappingObject(targetObj)) {
+    return false;
   }
 
-  // 2. Place wrapping-back immediately above artboard (behind all flowers)
-  backWrappings.forEach((backObj, idx) => {
-    const targetIdx = artboard ? 1 + idx : idx;
-    if (canvas.getObjects().indexOf(backObj) !== targetIdx) {
-      canvas.moveObjectTo(backObj, targetIdx);
-      backObj.setCoords();
-    }
+  enforceLayerOrder(canvas);
+  const objects = canvas.getObjects();
+  const isTargetOther = isOtherObject(targetObj);
+
+  const zoneObjects = objects.filter((obj) => {
+    if (getObjectMeta(obj).isArtboard || isWrappingObject(obj)) return false;
+    return isTargetOther ? isOtherObject(obj) : !isOtherObject(obj);
   });
 
-  // 3. Place wrapping-front at the absolute top of the canvas (in front of all flowers)
-  frontWrappings.forEach((frontObj) => {
-    const currentObjects = canvas.getObjects();
-    if (currentObjects.indexOf(frontObj) !== currentObjects.length - 1) {
-      canvas.bringObjectToFront(frontObj);
-      frontObj.setCoords();
+  const zoneIdx = zoneObjects.indexOf(targetObj);
+  if (zoneIdx === -1) return false;
+
+  if (direction === 'up') {
+    if (zoneIdx >= zoneObjects.length - 1) return false;
+    const neighbor = zoneObjects[zoneIdx + 1];
+    const neighborCanvasIdx = objects.indexOf(neighbor);
+    canvas.moveObjectTo(targetObj, neighborCanvasIdx);
+  } else {
+    if (zoneIdx <= 0) return false;
+    const neighbor = zoneObjects[zoneIdx - 1];
+    const neighborCanvasIdx = objects.indexOf(neighbor);
+    canvas.moveObjectTo(targetObj, neighborCanvasIdx);
+  }
+
+  enforceLayerOrder(canvas);
+  targetObj.setCoords();
+  canvas.requestRenderAll();
+  return true;
+}
+
+/**
+ * Builds visual top-to-bottom layer summaries for `LayerManagerPanel.tsx`.
+ * Merges linked `wrapping-front` and `wrapping-back` into a single user-friendly Wrapping row.
+ */
+export function buildLayerSummaries(
+  canvas: Canvas | null,
+  activeObject: FabricObject | null
+): CanvasLayerSummary[] {
+  if (!canvas) return [];
+
+  const objects = canvas
+    .getObjects()
+    .filter((obj) => !getObjectMeta(obj).isArtboard);
+
+  const middleZone = objects.filter(
+    (obj) => !isWrappingObject(obj) && !isOtherObject(obj)
+  );
+  const otherZone = objects.filter((obj) => isOtherObject(obj));
+
+  const summaries: CanvasLayerSummary[] = [];
+  const seenWrappingGroups = new Set<string>();
+  const activeMeta = activeObject ? getObjectMeta(activeObject) : null;
+  const activeGroupId = activeMeta?.wrappingGroupId;
+
+  // Iterate top-to-bottom so the highest visual layer appears at the top of the panel
+  for (let i = objects.length - 1; i >= 0; i -= 1) {
+    const obj = objects[i];
+    const meta = getObjectMeta(obj);
+
+    if (isWrappingObject(obj)) {
+      const groupKey = meta.wrappingGroupId || meta.wrappingId || meta.id || 'wrapping';
+      if (seenWrappingGroups.has(groupKey)) continue;
+      seenWrappingGroups.add(groupKey);
+
+      const isSelected = Boolean(
+        activeObject &&
+          isWrappingObject(activeObject) &&
+          (!activeGroupId || activeGroupId === groupKey)
+      );
+
+      summaries.push({
+        id: groupKey,
+        name: meta.wrappingName || meta.assetName || meta.name || 'Wrapping',
+        role: 'wrapping-front',
+        category: 'wrapping',
+        visible: obj.visible !== false,
+        isLocked: Boolean(meta.isLocked),
+        isTopLocked: false,
+        canMoveUp: false,
+        canMoveDown: false,
+        isSelected,
+      });
+      continue;
     }
-  });
+
+    const role = getLayerRole(obj);
+    const isOther = role === 'other';
+    const zone = isOther ? otherZone : middleZone;
+    const zoneIdx = zone.indexOf(obj);
+    const layerId = meta.layerId || meta.id || `layer-${i}`;
+
+    summaries.push({
+      id: layerId,
+      name:
+        meta.assetName ||
+        meta.name ||
+        (isOther ? 'Aksesoris' : role === 'filler' ? 'Filler' : 'Bunga'),
+      role,
+      category: getObjectCategory(obj),
+      visible: obj.visible !== false,
+      isLocked: Boolean(meta.isLocked),
+      isTopLocked: isOther,
+      canMoveUp: zoneIdx !== -1 && zoneIdx < zone.length - 1,
+      canMoveDown: zoneIdx > 0,
+      isSelected: activeObject === obj,
+    });
+  }
+
+  return summaries;
 }
