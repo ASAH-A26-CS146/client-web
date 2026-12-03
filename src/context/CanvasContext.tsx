@@ -195,7 +195,7 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           try {
             return await fetcher();
           } catch (err) {
-            if (err instanceof ApiClientError && err.httpStatus === 404) {
+            if (err instanceof ApiClientError && err.statusCode === 404) {
               console.warn(`[CanvasContext] Endpoint ${label} belum tersedia (404), menggunakan daftar kosong.`);
               return [];
             }

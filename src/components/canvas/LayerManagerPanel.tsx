@@ -19,14 +19,14 @@ import type { CanvasLayerSummary } from '../../types/canvas.types';
 function renderLayerIcon(item: CanvasLayerSummary) {
   switch (item.role) {
     case 'other':
-      return <Ribbon className="w-4 h-4 text-[#ec4899] dark:text-[#f472b6] shrink-0" />;
+      return <Ribbon className="w-4 h-4 text-[#c98b93] shrink-0" />;
     case 'filler':
-      return <Leaf className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />;
+      return <Leaf className="w-4 h-4 text-[#5e735c] shrink-0" />;
     case 'wrapping-front':
     case 'wrapping-back':
-      return <Layers className="w-4 h-4 text-[#7c3aed] dark:text-[#9b6bff] shrink-0" />;
+      return <Layers className="w-4 h-4 text-[#6e3f46] shrink-0" />;
     default:
-      return <Flower2 className="w-4 h-4 text-[#ec4899] dark:text-[#f472b6] shrink-0" />;
+      return <Flower2 className="w-4 h-4 text-[#c98b93] shrink-0" />;
   }
 }
 
@@ -56,16 +56,16 @@ export const LayerManagerPanel: React.FC = () => {
   return (
     <aside
       aria-label="Pengatur layer kanvas"
-      className="fixed inset-x-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] max-h-[42dvh] z-30 tablet-landscape:static tablet-landscape:inset-auto tablet-landscape:bottom-auto tablet-landscape:max-h-none tablet-landscape:h-full tablet-landscape:w-[260px] lg:w-[280px] tablet-landscape:my-2 tablet-landscape:mr-2 shrink-0 flex flex-col rounded-md border border-border/85 bg-muted/90 dark:bg-card/90 backdrop-blur-md shadow-sm text-foreground overflow-hidden select-none"
+      className="fixed inset-x-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] max-h-[42dvh] z-30 tablet-landscape:static tablet-landscape:inset-auto tablet-landscape:bottom-auto tablet-landscape:max-h-none tablet-landscape:h-full tablet-landscape:w-[260px] lg:w-[280px] shrink-0 flex flex-col rounded-[6px] tablet-landscape:rounded-none border border-[#cbbba7] tablet-landscape:border-y-0 tablet-landscape:border-r-0 tablet-landscape:border-l bg-[#f7f1e7]/95 shadow-[2px_3px_0px_#dfd4c3] tablet-landscape:shadow-none text-[#26221e] overflow-hidden select-none"
     >
-      {/* Panel Header */}
-      <div className="px-3 py-2.5 border-b border-border/80 flex items-center justify-between gap-2 shrink-0">
+      {/* Header Panel */}
+      <div className="px-3 py-2.5 border-b border-dashed border-[#cbbba7] bg-[#fcf9f4] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <Layers className="w-4 h-4 text-[#ec4899] dark:text-[#f472b6] shrink-0" />
-          <h2 className="text-xs font-semibold text-foreground truncate">
+          <Layers className="w-4 h-4 text-[#5e735c] shrink-0" />
+          <h2 className="font-display text-sm font-semibold text-[#26221e] truncate">
             Urutan Layer
           </h2>
-          <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
+          <span className="text-[11px] font-medium text-[#5c5349] tabular-nums">
             ({layerItems.length})
           </span>
         </div>
@@ -75,16 +75,16 @@ export const LayerManagerPanel: React.FC = () => {
           onClick={() => setIsLayerPanelOpen(false)}
           aria-label="Tutup panel layer"
           title="Tutup panel layer"
-          className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background/60 transition"
+          className="w-8 h-8 rounded-[3px] flex items-center justify-center text-[#5c5349] hover:text-[#26221e] hover:bg-[#efe6d8] transition cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      {/* Scrollable Layer List (Topmost visual layer first) */}
+      {/* Daftar Layer (Lapisan paling atas di posisi teratas) */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-1.5">
         {layerItems.length === 0 ? (
-          <div className="py-8 px-3 text-center text-xs text-muted-foreground">
+          <div className="py-8 px-3 text-center text-xs text-[#5c5349]">
             Belum ada elemen di kanvas. Tambahkan bunga, filler, wrapping, atau
             aksesoris dari katalog.
           </div>
@@ -103,28 +103,28 @@ export const LayerManagerPanel: React.FC = () => {
                     selectLayerById(item.id);
                   }
                 }}
-                className={`rounded-md border px-2 py-1.5 transition-all cursor-pointer ${
+                className={`rounded-[3px] border px-2 py-1.5 transition-all cursor-pointer ${
                   item.isSelected
-                    ? 'border-[#ec4899]/70 dark:border-[#f472b6]/70 bg-background/85 shadow-xs'
-                    : 'border-border/75 bg-background/45 hover:bg-background/70'
+                    ? 'border-[#5e735c] bg-[#fffdfb] shadow-[2px_2px_0px_#c98b93]'
+                    : 'border-[#cbbba7] bg-[#fcf9f4] hover:bg-[#fffdfb] shadow-[1px_2px_0px_#e2d6c5]'
                 } ${!item.visible ? 'opacity-60' : ''}`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-[10px] font-medium text-muted-foreground tabular-nums w-4 text-center shrink-0">
+                    <span className="text-[10px] font-medium text-[#5c5349] tabular-nums w-4 text-center shrink-0">
                       {idx + 1}
                     </span>
                     {renderLayerIcon(item)}
                     <div className="min-w-0">
-                      <div className="text-xs font-medium text-foreground truncate">
+                      <div className="text-xs font-medium text-[#26221e] truncate">
                         {item.name}
                       </div>
                       <div className="flex items-center gap-1.5 mt-0.5">
                         <span
                           className={`text-[10px] leading-tight ${
                             item.isTopLocked
-                              ? 'font-medium text-[#ec4899] dark:text-[#f472b6]'
-                              : 'text-muted-foreground'
+                              ? 'font-semibold text-[#6e3f46]'
+                              : 'text-[#5c5349]'
                           }`}
                         >
                           {getLayerCategoryLabel(item)}
@@ -134,9 +134,9 @@ export const LayerManagerPanel: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Touch-friendly Layer Controls */}
+                {/* Kontrol Layer Ramah Sentuh */}
                 <div
-                  className="mt-1.5 pt-1.5 border-t border-border/50 flex items-center justify-between gap-1"
+                  className="mt-1.5 pt-1.5 border-t border-dashed border-[#dfd5c7] flex items-center justify-between gap-1"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="flex items-center gap-0.5">
@@ -150,7 +150,7 @@ export const LayerManagerPanel: React.FC = () => {
                           : 'Naikkan layer'
                       }
                       aria-label={`Naikkan ${item.name}`}
-                      className="min-w-[36px] min-h-[36px] rounded-md flex items-center justify-center text-foreground hover:bg-muted/80 disabled:opacity-35 disabled:pointer-events-none transition"
+                      className="min-w-[36px] min-h-[36px] rounded-[3px] flex items-center justify-center text-[#5e735c] hover:bg-[#efe6d8] disabled:opacity-35 disabled:pointer-events-none transition cursor-pointer"
                     >
                       <ChevronUp className="w-4 h-4" />
                     </button>
@@ -167,7 +167,7 @@ export const LayerManagerPanel: React.FC = () => {
                             : 'Turunkan layer'
                       }
                       aria-label={`Turunkan ${item.name}`}
-                      className="min-w-[36px] min-h-[36px] rounded-md flex items-center justify-center text-foreground hover:bg-muted/80 disabled:opacity-35 disabled:pointer-events-none transition"
+                      className="min-w-[36px] min-h-[36px] rounded-[3px] flex items-center justify-center text-[#5e735c] hover:bg-[#efe6d8] disabled:opacity-35 disabled:pointer-events-none transition cursor-pointer"
                     >
                       <ChevronDown className="w-4 h-4" />
                     </button>
@@ -183,12 +183,12 @@ export const LayerManagerPanel: React.FC = () => {
                           ? `Sembunyikan ${item.name}`
                           : `Tampilkan ${item.name}`
                       }
-                      className="min-w-[36px] min-h-[36px] rounded-md flex items-center justify-center text-foreground hover:bg-muted/80 transition"
+                      className="min-w-[36px] min-h-[36px] rounded-[3px] flex items-center justify-center text-[#26221e] hover:bg-[#efe6d8] transition cursor-pointer"
                     >
                       {item.visible ? (
-                        <Eye className="w-3.5 h-3.5" />
+                        <Eye className="w-3.5 h-3.5 text-[#5e735c]" />
                       ) : (
-                        <EyeOff className="w-3.5 h-3.5 text-muted-foreground" />
+                        <EyeOff className="w-3.5 h-3.5 text-[#8c8074]" />
                       )}
                     </button>
 
@@ -201,10 +201,8 @@ export const LayerManagerPanel: React.FC = () => {
                           ? `Buka kunci ${item.name}`
                           : `Kunci ${item.name}`
                       }
-                      className={`min-w-[36px] min-h-[36px] rounded-md flex items-center justify-center hover:bg-muted/80 transition ${
-                        item.isLocked
-                          ? 'text-[#ec4899] dark:text-[#f472b6]'
-                          : 'text-foreground'
+                      className={`min-w-[36px] min-h-[36px] rounded-[3px] flex items-center justify-center hover:bg-[#efe6d8] transition cursor-pointer ${
+                        item.isLocked ? 'text-[#6e3f46]' : 'text-[#5c5349]'
                       }`}
                     >
                       {item.isLocked ? (
@@ -219,7 +217,7 @@ export const LayerManagerPanel: React.FC = () => {
                       onClick={() => deleteLayerById(item.id)}
                       title={`Hapus ${item.name}`}
                       aria-label={`Hapus ${item.name}`}
-                      className="min-w-[36px] min-h-[36px] rounded-md flex items-center justify-center text-destructive hover:bg-destructive/10 transition"
+                      className="min-w-[36px] min-h-[36px] rounded-[3px] flex items-center justify-center text-[#6e3f46] hover:bg-[#dfb3b8]/30 transition cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

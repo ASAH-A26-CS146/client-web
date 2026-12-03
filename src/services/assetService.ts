@@ -49,7 +49,7 @@ async function fetchLiveResourceWithFallback<T>(
   try {
     return await fetchLiveResource(primaryPath, validator);
   } catch (err) {
-    if (err instanceof ApiClientError && err.httpStatus === 404) {
+    if (err instanceof ApiClientError && err.statusCode === 404) {
       return fetchLiveResource(fallbackPath, validator);
     }
     throw err;

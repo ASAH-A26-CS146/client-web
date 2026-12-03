@@ -42,6 +42,8 @@ export const CanvasWorkspace: React.FC = () => {
   const saveHistoryRef = useRef(saveHistory);
   saveHistoryRef.current = saveHistory;
 
+  const fitToScreenRef = useRef<(() => void) | null>(null);
+
   const [isPanningMode, setIsPanningMode] = useState(false);
 
   // Initialize Fabric.js Canvas once on mount with React 18 Strict Mode safe cleanup
@@ -72,21 +74,23 @@ export const CanvasWorkspace: React.FC = () => {
     const artboard = new Rect({
       left: 0,
       top: 0,
-      width: 540,
-      height: 540,
-      rx: 8,
-      ry: 8,
-      fill: '#FFFDF9',
+      width: artboardSize.width || 520,
+      height: artboardSize.height || 580,
+      rx: 6,
+      ry: 6,
+      fill: '#FCF9F4',
+      stroke: '#D6C9B6',
+      strokeWidth: 1.5,
       selectable: false,
       evented: false,
       hasControls: false,
       hasBorders: false,
       hoverCursor: 'default',
       shadow: new Shadow({
-        color: 'rgba(15, 23, 42, 0.09)',
-        blur: 28,
-        offsetX: 0,
-        offsetY: 10,
+        color: 'rgba(38, 34, 30, 0.14)',
+        blur: 22,
+        offsetX: 3,
+        offsetY: 8,
       }),
     });
     Object.assign(artboard, {
@@ -107,7 +111,7 @@ export const CanvasWorkspace: React.FC = () => {
       setArtboardRef(null);
       void fabricCanvas.dispose();
     };
-  }, [setCanvas, setArtboardRef]);
+  }, [setCanvas, setArtboardRef, artboardSize.width, artboardSize.height]);
 
   // Load initial bouquet arrangement once Full Asset Preloading Gate completes (isCanvasAssetsReady === true)
   useEffect(() => {
@@ -122,27 +126,44 @@ export const CanvasWorkspace: React.FC = () => {
 
     let isCancelled = false;
 
+    const centerX = (artboardSize.width || 520) / 2;
+    const centerY = (artboardSize.height || 580) / 2;
+
     const loadStarterArrangement = async () => {
       try {
         // 1. Load Wrapping Pair (backImageUrl + frontImageUrl) with safe CORS loader
-        const firstWrap = wrappings[0];
-        if (firstWrap && !isCancelled) {
+        const firstWrap = wrappings[0] as unknown as
+          | (typeof wrappings)[number] & {
+              back_image_url?: string;
+              front_image_url?: string;
+              default_height_px?: number;
+              base_price?: number;
+            }
+          | undefined;
+
+        const backUrl = firstWrap?.backImageUrl ?? firstWrap?.back_image_url;
+        const frontUrl = firstWrap?.frontImageUrl ?? firstWrap?.front_image_url;
+
+        if (firstWrap && backUrl && frontUrl && !isCancelled) {
           try {
             const [backImg, frontImg] = await Promise.all([
-              loadFabricImageSafe(firstWrap.backImageUrl),
-              loadFabricImageSafe(firstWrap.frontImageUrl),
+              loadFabricImageSafe(backUrl),
+              loadFabricImageSafe(frontUrl),
             ]);
             if (isCancelled) return;
 
-            const wrapTargetDim = firstWrap.defaultHeightPx ?? 360;
+            const wrapTargetDim =
+              firstWrap.defaultHeightPx ?? firstWrap.default_height_px ?? 360;
             const sharedScale = computeNormalizedScale(frontImg, wrapTargetDim);
             const groupId = `starter-wrap-${firstWrap.id}`;
+            const wrapBasePrice = firstWrap.basePrice ?? firstWrap.base_price ?? 0;
             const resolvedFrontOpacity = resolveFrontLayerOpacity(
               firstWrap.frontLayerOpacity
             );
+
             const commonWrapTransform = {
-              left: 270,
-              top: 295,
+              left: centerX,
+              top: centerY + 25,
               originX: 'center' as const,
               originY: 'center' as const,
               scaleX: sharedScale,
@@ -163,7 +184,7 @@ export const CanvasWorkspace: React.FC = () => {
               wrappingId: firstWrap.id,
               wrappingName: firstWrap.name,
               frontLayerOpacity: resolvedFrontOpacity,
-              basePrice: firstWrap.basePrice,
+              basePrice: wrapBasePrice,
               assetCategory: 'wrapping',
               category: 'wrapping',
               layerRole: 'wrapping-back',
@@ -186,7 +207,7 @@ export const CanvasWorkspace: React.FC = () => {
               wrappingId: firstWrap.id,
               wrappingName: firstWrap.name,
               frontLayerOpacity: resolvedFrontOpacity,
-              basePrice: firstWrap.basePrice,
+              basePrice: wrapBasePrice,
               assetCategory: 'wrapping',
               category: 'wrapping',
               layerRole: 'wrapping-front',
@@ -209,26 +230,39 @@ export const CanvasWorkspace: React.FC = () => {
         const flowerPositions =
           flowers.length >= 3
             ? [
-              { asset: flowers[0], x: 270, y: 225, angle: 0 },
-              { asset: flowers[1], x: 215, y: 250, angle: -14 },
-              { asset: flowers[2], x: 325, y: 250, angle: 14 },
-            ]
+                { asset: flowers[0], x: centerX, y: centerY - 45, angle: 0 },
+                { asset: flowers[1], x: centerX - 55, y: centerY - 20, angle: -14 },
+                { asset: flowers[2], x: centerX + 55, y: centerY - 20, angle: 14 },
+              ]
             : flowers.length === 2
               ? [
-                { asset: flowers[0], x: 240, y: 235, angle: -10 },
-                { asset: flowers[1], x: 300, y: 235, angle: 10 },
-              ]
+                  { asset: flowers[0], x: centerX - 30, y: centerY - 35, angle: -10 },
+                  { asset: flowers[1], x: centerX + 30, y: centerY - 35, angle: 10 },
+                ]
               : flowers.length === 1
-                ? [{ asset: flowers[0], x: 270, y: 230, angle: 0 }]
+                ? [{ asset: flowers[0], x: centerX, y: centerY - 40, angle: 0 }]
                 : [];
 
         for (const item of flowerPositions) {
           if (!item.asset || isCancelled) continue;
+          const flowerAsset = item.asset as typeof item.asset & {
+            image_url?: string;
+            file_name?: string;
+            unit_price?: number;
+            default_height_px?: number;
+          };
+          const flowerUrl = flowerAsset.imageUrl ?? flowerAsset.image_url;
+          if (!flowerUrl) continue;
+
           try {
-            const img = await loadFabricImageSafe(item.asset.imageUrl);
+            const img = await loadFabricImageSafe(flowerUrl);
             if (isCancelled) return;
 
-            const flowerTargetDim = item.asset.defaultHeightPx ?? 150;
+            const flowerTargetDim =
+              flowerAsset.defaultHeightPx ?? flowerAsset.default_height_px ?? 150;
+            const flowerUnitPrice =
+              flowerAsset.unitPrice ?? flowerAsset.unit_price ?? 0;
+            const flowerFileName = flowerAsset.fileName ?? flowerAsset.file_name;
 
             img.set({
               left: item.x,
@@ -238,15 +272,15 @@ export const CanvasWorkspace: React.FC = () => {
               angle: item.angle,
             });
 
-            const starterFlowerId = `starter-${item.asset.id}-${Math.random().toString(36).slice(2, 6)}`;
+            const starterFlowerId = `starter-${flowerAsset.id}-${Math.random().toString(36).slice(2, 6)}`;
             Object.assign(img, {
               id: starterFlowerId,
               layerId: starterFlowerId,
-              name: item.asset.name,
-              assetName: item.asset.name,
-              fileName: item.asset.fileName,
-              assetId: item.asset.id,
-              unitPrice: item.asset.unitPrice,
+              name: flowerAsset.name,
+              assetName: flowerAsset.name,
+              fileName: flowerFileName,
+              assetId: flowerAsset.id,
+              unitPrice: flowerUnitPrice,
               assetCategory: 'bunga',
               category: 'bunga',
               layerRole: 'flower',
@@ -258,7 +292,7 @@ export const CanvasWorkspace: React.FC = () => {
             canvas.add(img);
           } catch (flowerErr) {
             console.warn(
-              `[CanvasWorkspace] Gagal memuat bunga awal "${item.asset.name}":`,
+              `[CanvasWorkspace] Gagal memuat bunga awal "${flowerAsset.name}":`,
               flowerErr
             );
           }
@@ -268,6 +302,7 @@ export const CanvasWorkspace: React.FC = () => {
         if (!isCancelled) {
           hasLoadedStarterRef.current = true;
           enforceLayerOrder(canvas);
+          fitToScreenRef.current?.();
           canvas.requestRenderAll();
           saveHistoryRef.current();
         }
@@ -281,7 +316,14 @@ export const CanvasWorkspace: React.FC = () => {
     return () => {
       isCancelled = true;
     };
-  }, [canvas, isCanvasAssetsReady, flowers, wrappings]);
+  }, [
+    canvas,
+    isCanvasAssetsReady,
+    flowers,
+    wrappings,
+    artboardSize.width,
+    artboardSize.height,
+  ]);
 
   // Auto-Fit Artboard via ResizeObserver
   const { fitArtboardToViewport } = useResponsiveCanvas({
@@ -293,6 +335,7 @@ export const CanvasWorkspace: React.FC = () => {
   });
 
   useEffect(() => {
+    fitToScreenRef.current = fitArtboardToViewport;
     setFitToScreenFn(fitArtboardToViewport);
   }, [fitArtboardToViewport, setFitToScreenFn]);
 
@@ -327,7 +370,6 @@ export const CanvasWorkspace: React.FC = () => {
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Never intercept Spacebar when outside BloomCraft canvas, when a modal is open, or inside any text input
       if (
         activeRoute !== 'bloomcraft' ||
         isPriceModalOpen ||
@@ -535,17 +577,18 @@ export const CanvasWorkspace: React.FC = () => {
   return (
     <div
       ref={containerRef}
-      className={`relative flex-1 w-full h-full bg-transparent overflow-hidden touch-none select-none ${isPanningMode ? 'cursor-grab' : ''
-        }`}
+      className={`kertas-kriya-meja relative flex-1 w-full h-full overflow-hidden touch-none select-none ${
+        isPanningMode ? 'cursor-grab' : ''
+      }`}
     >
-      {/* Subtle botanical studio dot pattern */}
-      <div
-        className="absolute inset-0 pointer-events-none opacity-45 dark:opacity-20"
-        style={{
-          backgroundImage: 'radial-gradient(#94A3B8 1px, transparent 1px)',
-          backgroundSize: '20px 20px',
-        }}
-      />
+      {/* Catatan kecil di pojok kiri atas meja kerja */}
+      <div className="pointer-events-none hidden sm:flex items-center gap-2 absolute top-3 left-3 z-10 -rotate-1 rounded-[12px] border border-[#cbbba7] bg-[#fcf9f4] px-3 py-1 text-xs text-[#26221e] shadow-[2px_3px_0px_#dfd4c3]">
+        <span className="h-2 w-2 rounded-full bg-[#c98b93]" />
+        <span className="font-display font-semibold">Meja Rangkai</span>
+        <span className="font-hand text-base text-[#5e735c] leading-none">
+          contoh buket siap disesuaikan
+        </span>
+      </div>
 
       {/* Fabric.js Canvas Element (JANGAN pernah diberi pointer-events-none agar upper-canvas tidak ikut terkunci) */}
       <canvas ref={canvasElRef} className="block w-full h-full touch-none" />
@@ -555,47 +598,48 @@ export const CanvasWorkspace: React.FC = () => {
         <div
           aria-live="polite"
           aria-busy={!assetsError}
-          className="absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center bg-background/85 backdrop-blur-xs text-foreground transition-opacity duration-300"
+          className="absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center bg-[#f7f1e7]/92 text-[#26221e] transition-opacity duration-300"
         >
           {assetsError ? (
-            <div className="max-w-xs rounded-lg border border-destructive/30 bg-destructive/10 p-5 space-y-3">
-              <p className="text-xs sm:text-sm font-medium text-foreground leading-relaxed">
+            <div className="max-w-xs rounded-[14px] border border-[#c98b93] bg-[#fcf9f4] p-5 space-y-3 shadow-[3px_4px_0px_#e2d6c5]">
+              <p className="text-xs sm:text-sm font-medium text-[#26221e] leading-relaxed">
                 {assetsError}
               </p>
               <button
                 type="button"
                 onClick={reloadAssets}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-card hover:bg-accent text-foreground border border-border text-xs font-medium active:scale-95 transition"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#3f523e] bg-[#5e735c] hover:bg-[#4e614c] text-[#fcf9f4] text-xs font-medium active:scale-95 transition cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5 text-destructive shrink-0" />
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                 <span>Coba lagi</span>
               </button>
             </div>
           ) : (
-            <div className="flex flex-col items-center gap-2.5 w-full max-w-[240px]">
-              <Loader2 className="w-6 h-6 animate-spin text-[#ec4899] dark:text-[#f472b6]" />
-              <p className="text-sm font-medium text-foreground">
+            <div className="flex flex-col items-center gap-2.5 w-full max-w-[250px] rounded-[14px] border border-[#dfd5c7] bg-[#fcf9f4] p-4 shadow-[3px_4px_0px_#e2d6c5]">
+              <Loader2 className="w-6 h-6 animate-spin text-[#5e735c]" />
+              <p className="font-display text-sm font-semibold text-[#26221e]">
                 Menyiapkan aset buket...
               </p>
-              <div className="w-full h-1.5 rounded-md bg-muted overflow-hidden">
+              <div className="w-full h-2 rounded-full bg-[#ede3d5] overflow-hidden border border-[#dfd5c7]">
                 <div
-                  className="h-full rounded-md bg-gradient-to-r from-[#ec4899] to-[#7c3aed] dark:from-[#f472b6] dark:to-[#9b6bff] transition-all duration-200"
+                  className="h-full rounded-full bg-[#5e735c] transition-all duration-200"
                   style={{
-                    width: `${canvasAssetsProgress.totalCount > 0
+                    width: `${
+                      canvasAssetsProgress.totalCount > 0
                         ? Math.max(
-                          12,
-                          Math.round(
-                            (canvasAssetsProgress.loadedCount /
-                              canvasAssetsProgress.totalCount) *
-                            100
+                            12,
+                            Math.round(
+                              (canvasAssetsProgress.loadedCount /
+                                canvasAssetsProgress.totalCount) *
+                                100
+                            )
                           )
-                        )
                         : 25
-                      }%`,
+                    }%`,
                   }}
                 />
               </div>
-              <p className="text-xs text-muted-foreground tabular-nums">
+              <p className="text-xs text-[#5c5349] tabular-nums">
                 {canvasAssetsProgress.totalCount > 0
                   ? `Memuat ${canvasAssetsProgress.loadedCount} dari ${canvasAssetsProgress.totalCount} aset...`
                   : 'Mengambil data koleksi dari server...'}
@@ -610,14 +654,15 @@ export const CanvasWorkspace: React.FC = () => {
 
       {/* Viewport Zoom Controls */}
       <div
-        className={`absolute top-2.5 right-2.5 tablet-landscape:top-auto tablet-landscape:bottom-3 tablet-landscape:right-3 z-10 flex items-center gap-0.5 bg-card/95 backdrop-blur-md border border-border rounded-md shadow-xs p-0.5 transition-opacity ${!isCanvasAssetsReady ? 'opacity-40 pointer-events-none' : 'opacity-100'
-          }`}
+        className={`absolute top-2.5 right-2.5 tablet-landscape:top-auto tablet-landscape:bottom-3 tablet-landscape:right-3 z-10 flex items-center rounded-full bg-[#fcf9f4] border border-[#cbbba7] shadow-[2px_3px_0px_#dfd4c3] divide-x divide-[#e2d8c8] transition-opacity ${
+          !isCanvasAssetsReady ? 'opacity-40 pointer-events-none' : 'opacity-100'
+        }`}
       >
         <button
           type="button"
           onClick={() => setZoomLevel(zoom - 15)}
           aria-label="Zoom Out Viewport"
-          className="w-8 h-8 rounded-[4px] flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent active:scale-95 transition"
+          className="w-8 h-8 rounded-l-full flex items-center justify-center text-[#5c5349] hover:text-[#26221e] hover:bg-[#dfb3b8]/25 active:scale-95 transition cursor-pointer"
         >
           <Minus className="w-3.5 h-3.5" />
         </button>
@@ -625,16 +670,16 @@ export const CanvasWorkspace: React.FC = () => {
           type="button"
           onClick={fitArtboardToViewport}
           title="Auto-Fit ke Layar"
-          className="px-2 h-8 rounded-[4px] text-[11px] font-semibold text-foreground hover:bg-accent flex items-center gap-1 tabular-nums"
+          className="px-2.5 h-8 text-[11px] font-semibold text-[#26221e] hover:bg-[#efe6d8] flex items-center gap-1 tabular-nums cursor-pointer"
         >
           <span>{zoom}%</span>
-          <Maximize2 className="w-3 h-3 text-muted-foreground" />
+          <Maximize2 className="w-3 h-3 text-[#5e735c]" />
         </button>
         <button
           type="button"
           onClick={() => setZoomLevel(zoom + 15)}
           aria-label="Zoom In Viewport"
-          className="w-8 h-8 rounded-[4px] flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent active:scale-95 transition"
+          className="w-8 h-8 rounded-r-full flex items-center justify-center text-[#5c5349] hover:text-[#26221e] hover:bg-[#dfb3b8]/25 active:scale-95 transition cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
         </button>
