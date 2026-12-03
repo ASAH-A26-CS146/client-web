@@ -71,7 +71,11 @@ export const AiPricePredictionModal: React.FC = () => {
     }
   };
 
-  const hasAnyItem = estimate.totalStems > 0 || Boolean(estimate.wrapping);
+  const hasAnyItem =
+    estimate.totalStems > 0 ||
+    estimate.totalFillers > 0 ||
+    estimate.totalOthers > 0 ||
+    Boolean(estimate.wrapping);
 
   return (
     <Dialog open={isPriceModalOpen} onOpenChange={setIsPriceModalOpen}>
@@ -142,7 +146,10 @@ export const AiPricePredictionModal: React.FC = () => {
               <div className="rounded-lg border border-border bg-card p-4 space-y-2.5">
                 <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                   <span>Rincian komposisi</span>
-                  <span className="tabular-nums">{estimate.totalStems} tangkai</span>
+                  <span className="tabular-nums">
+                    {estimate.totalStems + estimate.totalFillers + estimate.totalOthers}{' '}
+                    elemen
+                  </span>
                 </div>
 
                 <div className="divide-y divide-border text-xs">
@@ -153,7 +160,7 @@ export const AiPricePredictionModal: React.FC = () => {
                   ) : (
                     estimate.flowers.map((flower) => (
                       <div
-                        key={flower.assetId}
+                        key={`flower-${flower.assetId}`}
                         className="py-2 flex items-center justify-between gap-2"
                       >
                         <span className="text-foreground">
@@ -166,6 +173,20 @@ export const AiPricePredictionModal: React.FC = () => {
                     ))
                   )}
 
+                  {estimate.fillers.map((filler) => (
+                    <div
+                      key={`filler-${filler.assetId}`}
+                      className="py-2 flex items-center justify-between gap-2"
+                    >
+                      <span className="text-foreground">
+                        Filler: {filler.name} ({filler.quantity} pcs)
+                      </span>
+                      <span className="font-medium text-foreground shrink-0 tabular-nums">
+                        {formatRupiah(filler.subtotal)}
+                      </span>
+                    </div>
+                  ))}
+
                   <div className="py-2 flex items-center justify-between gap-2">
                     <span className="text-foreground">
                       {estimate.wrapping
@@ -176,6 +197,20 @@ export const AiPricePredictionModal: React.FC = () => {
                       {formatRupiah(estimate.wrappingSubtotal)}
                     </span>
                   </div>
+
+                  {estimate.others.map((other) => (
+                    <div
+                      key={`other-${other.assetId}`}
+                      className="py-2 flex items-center justify-between gap-2"
+                    >
+                      <span className="text-foreground">
+                        Aksesoris: {other.name} ({other.quantity} pcs)
+                      </span>
+                      <span className="font-medium text-foreground shrink-0 tabular-nums">
+                        {formatRupiah(other.subtotal)}
+                      </span>
+                    </div>
+                  ))}
 
                   <div className="py-2 flex items-center justify-between gap-2 text-muted-foreground">
                     <span>Jasa merangkai buket</span>

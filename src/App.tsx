@@ -1,5 +1,6 @@
 import React from 'react';
 import { CanvasWorkspace } from './components/canvas/CanvasWorkspace';
+import { LayerManagerPanel } from './components/canvas/LayerManagerPanel';
 import { ChatBotView } from './components/chatbot/ChatBotView';
 import { HomeView } from './components/home/HomeView';
 import { KatalogView } from './components/katalog/KatalogView';
@@ -56,14 +57,21 @@ const MainAppShell: React.FC = () => {
           isBloomCraftActive ? 'flex' : 'hidden'
         }`}
       >
-        {/* Interactive Floral Canvas Area */}
-        <div className="order-1 tablet-landscape:order-2 flex-1 flex min-w-0 min-h-0 h-full relative overflow-hidden touch-none">
-          <CanvasWorkspace />
+        {/* Interactive Floral Canvas Area (1:1 tight fit on mobile/portrait; full flex workspace on desktop/landscape) */}
+        <div className="order-1 tablet-landscape:order-2 shrink-0 px-3 pt-1 pb-2 flex items-center justify-center tablet-landscape:flex-1 tablet-landscape:min-w-0 tablet-landscape:min-h-0 tablet-landscape:h-full tablet-landscape:p-0 relative overflow-hidden touch-none">
+          <div className="aspect-square w-full max-w-[min(100%,48dvh)] sm:max-w-[min(100%,52dvh)] mx-auto tablet-landscape:aspect-auto tablet-landscape:max-w-none tablet-landscape:w-full tablet-landscape:h-full flex relative overflow-hidden rounded-lg tablet-landscape:rounded-none">
+            <CanvasWorkspace />
+          </div>
         </div>
 
-        {/* Always-Open Asset Catalog Menu (Bottom Dock in Portrait, Left Sidebar in Landscape/Desktop) */}
-        <div className="order-2 tablet-landscape:order-1 shrink-0">
+        {/* Always-Open Asset Catalog Menu (Fills remaining vertical space below 1:1 canvas in Portrait; Left Sidebar in Landscape/Desktop) */}
+        <div className="order-2 flex-1 min-h-0 flex flex-col overflow-hidden tablet-landscape:order-1 tablet-landscape:flex-none tablet-landscape:shrink-0 tablet-landscape:h-full">
           <AssetCatalogMenu />
+        </div>
+
+        {/* Responsive Layer Manager Panel (Compact Bottom Overlay in Portrait, Right Sidebar in Landscape/Desktop) */}
+        <div className="order-3 shrink-0">
+          <LayerManagerPanel />
         </div>
       </main>
 

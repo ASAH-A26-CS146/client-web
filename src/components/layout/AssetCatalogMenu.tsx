@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Flower2, FolderOpen, RotateCcw } from 'lucide-react';
+import { Flower2, FolderOpen, Layers, Leaf, Ribbon, RotateCcw } from 'lucide-react';
 import { useCanvasContext } from '../../context/CanvasContext';
 import type { CatalogCategory } from '../../types/canvas.types';
 import { resolveFrontLayerOpacity } from '../../utils/canvasLayerManager';
+import { parseAssetTitleAndVariant } from '../../utils/formatters';
 import { Button } from '../ui/button';
 import { Skeleton } from '../ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
@@ -10,7 +11,9 @@ import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
 export const AssetCatalogMenu: React.FC = () => {
   const {
     flowers,
+    fillers,
     wrappings,
+    others,
     isAssetsLoading,
     isCanvasAssetsReady,
     assetsError,
@@ -18,7 +21,9 @@ export const AssetCatalogMenu: React.FC = () => {
     activeCategory,
     setActiveCategory,
     addFlowerAsset,
+    addFillerAsset,
     addOrReplaceWrapping,
+    addOtherAsset,
   } = useCanvasContext();
 
   const [failedAssetIds, setFailedAssetIds] = useState<Record<string, boolean>>({});
@@ -87,6 +92,7 @@ export const AssetCatalogMenu: React.FC = () => {
         <div className="grid grid-cols-4 md:portrait:grid-cols-6 lg:portrait:grid-cols-7 tablet-landscape:grid-cols-3 gap-2">
           {wrappings.map((wrap) => {
             const hasFailed = Boolean(failedAssetIds[`wrap-${wrap.id}`]);
+            const { title, subtitle } = parseAssetTitleAndVariant(wrap.name);
             return (
               <button
                 key={wrap.id}
@@ -122,9 +128,128 @@ export const AssetCatalogMenu: React.FC = () => {
                   )}
                 </div>
 
-                <span className="w-full text-xs font-medium text-foreground leading-tight line-clamp-1 mt-1">
-                  {wrap.name}
+                <span className="w-full text-xs font-medium text-foreground leading-tight truncate mt-1">
+                  {title}
                 </span>
+                {subtitle && (
+                  <span className="w-full text-[11px] text-muted-foreground leading-tight truncate mt-0.5">
+                    {subtitle}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      );
+    }
+
+    if (activeCategory === 'fillers') {
+      if (fillers.length === 0) {
+        return (
+          <div className="h-full min-h-[120px] flex flex-col items-center justify-center text-center p-4 rounded-lg border border-dashed border-border bg-muted/30">
+            <FolderOpen className="w-6 h-6 text-muted-foreground mb-1.5" />
+            <p className="text-xs font-medium text-foreground">
+              Daftar Fillers masih kosong
+            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5 max-w-[240px]">
+              Belum ada pilihan filler aktif yang tersedia saat ini.
+            </p>
+          </div>
+        );
+      }
+
+      return (
+        <div className="grid grid-cols-4 md:portrait:grid-cols-6 lg:portrait:grid-cols-7 tablet-landscape:grid-cols-3 gap-2">
+          {fillers.map((asset) => {
+            const hasFailed = Boolean(failedAssetIds[`filler-${asset.id}`]);
+            const { title, subtitle } = parseAssetTitleAndVariant(asset.name);
+            return (
+              <button
+                key={asset.id}
+                type="button"
+                onClick={() => void addFillerAsset(asset)}
+                className="group rounded-md border border-border/85 hover:border-primary/50 bg-muted/80 hover:bg-muted dark:bg-card/85 dark:hover:bg-card backdrop-blur-sm shadow-xs hover:shadow-sm active:scale-[0.98] transition-all p-1.5 sm:p-2 flex flex-col items-center text-center"
+              >
+                <div className="w-11 h-11 sm:w-12 sm:h-12 tablet-landscape:w-14 tablet-landscape:h-14 flex items-center justify-center my-0.5 rounded-md bg-transparent overflow-hidden">
+                  {hasFailed ? (
+                    <Leaf className="w-5 h-5 text-muted-foreground" />
+                  ) : (
+                    <img
+                      src={asset.thumbnailUrl || asset.imageUrl}
+                      alt={asset.name}
+                      loading="lazy"
+                      draggable={false}
+                      onError={() => markAssetFailed(`filler-${asset.id}`)}
+                      className="max-w-full max-h-full object-contain group-hover:scale-105 transition-transform"
+                    />
+                  )}
+                </div>
+
+                <span className="w-full text-xs font-medium text-foreground leading-tight truncate mt-1">
+                  {title}
+                </span>
+                {subtitle && (
+                  <span className="w-full text-[11px] text-muted-foreground leading-tight truncate mt-0.5">
+                    {subtitle}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      );
+    }
+
+    if (activeCategory === 'others') {
+      if (others.length === 0) {
+        return (
+          <div className="h-full min-h-[120px] flex flex-col items-center justify-center text-center p-4 rounded-lg border border-dashed border-border bg-muted/30">
+            <FolderOpen className="w-6 h-6 text-muted-foreground mb-1.5" />
+            <p className="text-xs font-medium text-foreground">
+              Daftar Others masih kosong
+            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5 max-w-[240px]">
+              Belum ada pita atau aksesoris aktif yang tersedia saat ini.
+            </p>
+          </div>
+        );
+      }
+
+      return (
+        <div className="grid grid-cols-4 md:portrait:grid-cols-6 lg:portrait:grid-cols-7 tablet-landscape:grid-cols-3 gap-2">
+          {others.map((asset) => {
+            const hasFailed = Boolean(failedAssetIds[`other-${asset.id}`]);
+            const { title, subtitle } = parseAssetTitleAndVariant(asset.name);
+            return (
+              <button
+                key={asset.id}
+                type="button"
+                onClick={() => void addOtherAsset(asset)}
+                className="group rounded-md border border-border/85 hover:border-primary/50 bg-muted/80 hover:bg-muted dark:bg-card/85 dark:hover:bg-card backdrop-blur-sm shadow-xs hover:shadow-sm active:scale-[0.98] transition-all p-1.5 sm:p-2 flex flex-col items-center text-center"
+              >
+                <div className="w-11 h-11 sm:w-12 sm:h-12 tablet-landscape:w-14 tablet-landscape:h-14 flex items-center justify-center my-0.5 rounded-md bg-transparent overflow-hidden">
+                  {hasFailed ? (
+                    <Ribbon className="w-5 h-5 text-muted-foreground" />
+                  ) : (
+                    <img
+                      src={asset.thumbnailUrl || asset.imageUrl}
+                      alt={asset.name}
+                      loading="lazy"
+                      draggable={false}
+                      onError={() => markAssetFailed(`other-${asset.id}`)}
+                      className="max-w-full max-h-full object-contain group-hover:scale-105 transition-transform"
+                    />
+                  )}
+                </div>
+
+                <span className="w-full text-xs font-medium text-foreground leading-tight truncate mt-1">
+                  {title}
+                </span>
+                {subtitle && (
+                  <span className="w-full text-[11px] text-muted-foreground leading-tight truncate mt-0.5">
+                    {subtitle}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -150,6 +275,7 @@ export const AssetCatalogMenu: React.FC = () => {
       <div className="grid grid-cols-4 md:portrait:grid-cols-6 lg:portrait:grid-cols-7 tablet-landscape:grid-cols-3 gap-2">
         {flowers.map((asset) => {
           const hasFailed = Boolean(failedAssetIds[`flower-${asset.id}`]);
+          const { title, subtitle } = parseAssetTitleAndVariant(asset.name);
           return (
             <button
               key={asset.id}
@@ -172,9 +298,14 @@ export const AssetCatalogMenu: React.FC = () => {
                 )}
               </div>
 
-              <span className="w-full text-xs font-medium text-foreground leading-tight line-clamp-1 mt-1">
-                {asset.name}
+              <span className="w-full text-xs font-medium text-foreground leading-tight truncate mt-1">
+                {title}
               </span>
+              {subtitle && (
+                <span className="w-full text-[11px] text-muted-foreground leading-tight truncate mt-0.5">
+                  {subtitle}
+                </span>
+              )}
             </button>
           );
         })}
@@ -185,7 +316,7 @@ export const AssetCatalogMenu: React.FC = () => {
   return (
     <aside
       aria-label="Katalog elemen buket"
-      className="w-full h-[25dvh] md:portrait:h-[23dvh] tablet-landscape:h-full tablet-landscape:w-[250px] desktop-landscape:w-[280px] bg-transparent border-0 shadow-none backdrop-blur-none flex flex-col shrink-0 z-20 select-none"
+      className="w-full flex-1 min-h-0 tablet-landscape:flex-none tablet-landscape:h-full tablet-landscape:w-[250px] desktop-landscape:w-[280px] bg-transparent border-0 shadow-none backdrop-blur-none flex flex-col z-20 select-none overflow-hidden"
     >
       {/* Open Tabs Container with Elevated Bunga & Wrapping Toggle Buttons */}
       <div className="px-2.5 pt-1.5 pb-1 tablet-landscape:px-3 tablet-landscape:pt-2 tablet-landscape:pb-1.5 bg-transparent border-0 shrink-0">
@@ -194,18 +325,34 @@ export const AssetCatalogMenu: React.FC = () => {
           onValueChange={(val) => setActiveCategory(val as CatalogCategory)}
           className="w-full"
         >
-          <TabsList className="grid w-full grid-cols-2 h-8 gap-1.5 bg-transparent border-0 p-0 shadow-none">
+          <TabsList className="flex items-center justify-center tablet-landscape:justify-start w-full h-8 gap-1.5 overflow-x-auto no-scrollbar bg-transparent border-0 p-0 shadow-none">
             <TabsTrigger
               value="bunga"
-              className="gap-1.5 rounded-md px-3.5 h-8 text-xs font-medium bg-muted/80 hover:bg-muted dark:bg-card/85 dark:hover:bg-card backdrop-blur-sm border border-border/85 shadow-xs data-[state=active]:bg-[#ec4899] dark:data-[state=active]:bg-[#f472b6] data-[state=active]:text-white dark:data-[state=active]:text-[#180814] data-[state=active]:border-transparent data-[state=active]:shadow-sm text-foreground transition-all"
+              className="inline-flex items-center gap-1.5 rounded-md px-2.5 sm:px-3 h-8 text-xs font-medium shrink-0 bg-muted/80 hover:bg-muted dark:bg-card/85 dark:hover:bg-card backdrop-blur-sm border border-border/85 shadow-xs data-[state=active]:bg-[#ec4899] dark:data-[state=active]:bg-[#f472b6] data-[state=active]:text-white dark:data-[state=active]:text-[#180814] data-[state=active]:border-transparent data-[state=active]:shadow-sm text-foreground transition-all"
             >
+              <Flower2 className="w-3.5 h-3.5 shrink-0" />
               <span>Bunga</span>
             </TabsTrigger>
             <TabsTrigger
-              value="wrapping"
-              className="gap-1.5 rounded-md px-3.5 h-8 text-xs font-medium bg-muted/80 hover:bg-muted dark:bg-card/85 dark:hover:bg-card backdrop-blur-sm border border-border/85 shadow-xs data-[state=active]:bg-[#ec4899] dark:data-[state=active]:bg-[#f472b6] data-[state=active]:text-white dark:data-[state=active]:text-[#180814] data-[state=active]:border-transparent data-[state=active]:shadow-sm text-foreground transition-all"
+              value="fillers"
+              className="inline-flex items-center gap-1.5 rounded-md px-2.5 sm:px-3 h-8 text-xs font-medium shrink-0 bg-muted/80 hover:bg-muted dark:bg-card/85 dark:hover:bg-card backdrop-blur-sm border border-border/85 shadow-xs data-[state=active]:bg-[#ec4899] dark:data-[state=active]:bg-[#f472b6] data-[state=active]:text-white dark:data-[state=active]:text-[#180814] data-[state=active]:border-transparent data-[state=active]:shadow-sm text-foreground transition-all"
             >
+              <Leaf className="w-3.5 h-3.5 shrink-0" />
+              <span>Fillers</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="wrapping"
+              className="inline-flex items-center gap-1.5 rounded-md px-2.5 sm:px-3 h-8 text-xs font-medium shrink-0 bg-muted/80 hover:bg-muted dark:bg-card/85 dark:hover:bg-card backdrop-blur-sm border border-border/85 shadow-xs data-[state=active]:bg-[#ec4899] dark:data-[state=active]:bg-[#f472b6] data-[state=active]:text-white dark:data-[state=active]:text-[#180814] data-[state=active]:border-transparent data-[state=active]:shadow-sm text-foreground transition-all"
+            >
+              <Layers className="w-3.5 h-3.5 shrink-0" />
               <span>Wrapping</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="others"
+              className="inline-flex items-center gap-1.5 rounded-md px-2.5 sm:px-3 h-8 text-xs font-medium shrink-0 bg-muted/80 hover:bg-muted dark:bg-card/85 dark:hover:bg-card backdrop-blur-sm border border-border/85 shadow-xs data-[state=active]:bg-[#ec4899] dark:data-[state=active]:bg-[#f472b6] data-[state=active]:text-white dark:data-[state=active]:text-[#180814] data-[state=active]:border-transparent data-[state=active]:shadow-sm text-foreground transition-all"
+            >
+              <Ribbon className="w-3.5 h-3.5 shrink-0" />
+              <span>Others</span>
             </TabsTrigger>
           </TabsList>
         </Tabs>

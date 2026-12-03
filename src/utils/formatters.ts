@@ -12,3 +12,18 @@ export function formatRupiah(amount: number): string {
 export function sanitizeNoEmDash(text: string): string {
   return text.replace(/[\u2013\u2014]/g, '-');
 }
+
+/**
+ * Memecah nama aset menjadi judul satu kata (`title`) dan varian (`subtitle`).
+ * - Kata pertama menjadi `title` (selalu satu kata).
+ * - Kata kedua + ketiga + dst. digabung sebagai `subtitle` (varian), atau `null` jika hanya satu kata.
+ */
+export function parseAssetTitleAndVariant(rawName: string): {
+  title: string;
+  subtitle: string | null;
+} {
+  const parts = rawName.trim().split(/\s+/).filter(Boolean);
+  const title = parts[0] ?? '';
+  const subtitle = parts.length > 1 ? parts.slice(1).join(' ') : null;
+  return { title, subtitle };
+}

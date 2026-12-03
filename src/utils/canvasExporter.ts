@@ -2,6 +2,7 @@ import type { Canvas } from 'fabric';
 import QRCode from 'qrcode';
 import { env } from '../config/env';
 import {
+  enforceLayerStack,
   getObjectMeta,
   resolveFrontLayerOpacity,
 } from './canvasLayerManager';
@@ -112,6 +113,7 @@ function captureTransparentBouquetSnapshot(
     artboardVisibilitySnapshots.forEach(({ obj }) => {
       obj.set('visible', false);
     });
+    enforceLayerStack(fabricCanvas);
     fabricCanvas.getObjects().forEach((obj) => {
       const meta = getObjectMeta(obj);
       if (meta.wrappingRole === 'wrapping-front') {

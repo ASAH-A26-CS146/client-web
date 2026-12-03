@@ -68,12 +68,12 @@ export const CanvasWorkspace: React.FC = () => {
       fabricCanvas.upperCanvasEl.style.pointerEvents = 'auto';
     }
 
-    // Main Artboard Surface (520x580)
+    // Main 1:1 Artboard Surface (540x540)
     const artboard = new Rect({
       left: 0,
       top: 0,
-      width: 520,
-      height: 580,
+      width: 540,
+      height: 540,
       rx: 8,
       ry: 8,
       fill: '#FFFDF9',
@@ -141,8 +141,8 @@ export const CanvasWorkspace: React.FC = () => {
               firstWrap.frontLayerOpacity
             );
             const commonWrapTransform = {
-              left: 260,
-              top: 315,
+              left: 270,
+              top: 295,
               originX: 'center' as const,
               originY: 'center' as const,
               scaleX: sharedScale,
@@ -156,6 +156,7 @@ export const CanvasWorkspace: React.FC = () => {
             });
             Object.assign(backImg, {
               id: `${groupId}-back`,
+              layerId: groupId,
               name: `Wrapping ${firstWrap.name}`,
               assetName: firstWrap.name,
               assetId: firstWrap.id,
@@ -165,8 +166,10 @@ export const CanvasWorkspace: React.FC = () => {
               basePrice: firstWrap.basePrice,
               assetCategory: 'wrapping',
               category: 'wrapping',
+              layerRole: 'wrapping-back',
               wrappingRole: 'wrapping-back',
               wrappingGroupId: groupId,
+              isLocked: false,
               targetMaxDimension: wrapTargetDim,
             });
 
@@ -176,6 +179,7 @@ export const CanvasWorkspace: React.FC = () => {
             });
             Object.assign(frontImg, {
               id: `${groupId}-front`,
+              layerId: groupId,
               name: `Wrapping ${firstWrap.name}`,
               assetName: firstWrap.name,
               assetId: firstWrap.id,
@@ -185,8 +189,10 @@ export const CanvasWorkspace: React.FC = () => {
               basePrice: firstWrap.basePrice,
               assetCategory: 'wrapping',
               category: 'wrapping',
+              layerRole: 'wrapping-front',
               wrappingRole: 'wrapping-front',
               wrappingGroupId: groupId,
+              isLocked: false,
               targetMaxDimension: wrapTargetDim,
             });
 
@@ -203,17 +209,17 @@ export const CanvasWorkspace: React.FC = () => {
         const flowerPositions =
           flowers.length >= 3
             ? [
-              { asset: flowers[0], x: 260, y: 245, angle: 0 },
-              { asset: flowers[1], x: 205, y: 270, angle: -14 },
-              { asset: flowers[2], x: 315, y: 270, angle: 14 },
+              { asset: flowers[0], x: 270, y: 225, angle: 0 },
+              { asset: flowers[1], x: 215, y: 250, angle: -14 },
+              { asset: flowers[2], x: 325, y: 250, angle: 14 },
             ]
             : flowers.length === 2
               ? [
-                { asset: flowers[0], x: 230, y: 255, angle: -10 },
-                { asset: flowers[1], x: 290, y: 255, angle: 10 },
+                { asset: flowers[0], x: 240, y: 235, angle: -10 },
+                { asset: flowers[1], x: 300, y: 235, angle: 10 },
               ]
               : flowers.length === 1
-                ? [{ asset: flowers[0], x: 260, y: 250, angle: 0 }]
+                ? [{ asset: flowers[0], x: 270, y: 230, angle: 0 }]
                 : [];
 
         for (const item of flowerPositions) {
@@ -232,8 +238,10 @@ export const CanvasWorkspace: React.FC = () => {
               angle: item.angle,
             });
 
+            const starterFlowerId = `starter-${item.asset.id}-${Math.random().toString(36).slice(2, 6)}`;
             Object.assign(img, {
-              id: `starter-${item.asset.id}-${Math.random().toString(36).slice(2, 6)}`,
+              id: starterFlowerId,
+              layerId: starterFlowerId,
               name: item.asset.name,
               assetName: item.asset.name,
               fileName: item.asset.fileName,
@@ -241,6 +249,8 @@ export const CanvasWorkspace: React.FC = () => {
               unitPrice: item.asset.unitPrice,
               assetCategory: 'bunga',
               category: 'bunga',
+              layerRole: 'flower',
+              isLocked: false,
               targetMaxDimension: flowerTargetDim,
             });
 
@@ -565,7 +575,7 @@ export const CanvasWorkspace: React.FC = () => {
             <div className="flex flex-col items-center gap-2.5 w-full max-w-[240px]">
               <Loader2 className="w-6 h-6 animate-spin text-[#ec4899] dark:text-[#f472b6]" />
               <p className="text-sm font-medium text-foreground">
-                Menyiapkan aset bunga...
+                Menyiapkan aset buket...
               </p>
               <div className="w-full h-1.5 rounded-md bg-muted overflow-hidden">
                 <div

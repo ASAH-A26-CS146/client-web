@@ -1,7 +1,9 @@
 import { env } from '../config/env';
 import type {
+  FillerAssetItem,
   FlowerAssetItem,
   KatalogProduct,
+  OtherAssetItem,
   WorkshopSession,
   WrappingAssetItem,
 } from '../types/api.types';
@@ -39,7 +41,24 @@ async function fetchLiveResource<T>(
   return validator(rawData);
 }
 
-function validateFlowersArray(rawData: unknown): FlowerAssetItem[] {
+async function fetchLiveResourceWithFallback<T>(
+  primaryPath: string,
+  fallbackPath: string,
+  validator: (data: unknown) => T
+): Promise<T> {
+  try {
+    return await fetchLiveResource(primaryPath, validator);
+  } catch (err) {
+    if (err instanceof ApiClientError && err.httpStatus === 404) {
+      return fetchLiveResource(fallbackPath, validator);
+    }
+    throw err;
+  }
+}
+
+function validateSimpleAssetArray<
+  T extends FlowerAssetItem | FillerAssetItem | OtherAssetItem,
+>(rawData: unknown): T[] {
   if (!Array.isArray(rawData)) {
     throw new ApiClientError(
       'PARSE_ERROR',
@@ -51,12 +70,12 @@ function validateFlowersArray(rawData: unknown): FlowerAssetItem[] {
 
   return rawData
     .filter(
-      (item): item is FlowerAssetItem =>
+      (item): item is T =>
         Boolean(item) &&
         typeof item === 'object' &&
-        typeof (item as FlowerAssetItem).id === 'string' &&
-        typeof (item as FlowerAssetItem).name === 'string' &&
-        typeof (item as FlowerAssetItem).imageUrl === 'string'
+        typeof (item as T).id === 'string' &&
+        typeof (item as T).name === 'string' &&
+        typeof (item as T).imageUrl === 'string'
     )
     .filter((item) => item.isActive !== false)
     .map((item) => ({
@@ -76,6 +95,18 @@ function validateFlowersArray(rawData: unknown): FlowerAssetItem[] {
           : 150,
       isActive: true,
     }));
+}
+
+function validateFlowersArray(rawData: unknown): FlowerAssetItem[] {
+  return validateSimpleAssetArray<FlowerAssetItem>(rawData);
+}
+
+function validateFillersArray(rawData: unknown): FillerAssetItem[] {
+  return validateSimpleAssetArray<FillerAssetItem>(rawData);
+}
+
+function validateOthersArray(rawData: unknown): OtherAssetItem[] {
+  return validateSimpleAssetArray<OtherAssetItem>(rawData);
 }
 
 function validateWrappingsArray(rawData: unknown): WrappingAssetItem[] {
@@ -186,8 +217,24 @@ export const assetService = {
     return fetchLiveResource('/assets/flowers', validateFlowersArray);
   },
 
+  getFillers(): Promise<FillerAssetItem[]> {
+    return fetchLiveResourceWithFallback(
+      '/assets/fillers',
+      '/admin/assets/fillers',
+      validateFillersArray
+    );
+  },
+
   getWrappings(): Promise<WrappingAssetItem[]> {
     return fetchLiveResource('/assets/wrappings', validateWrappingsArray);
+  },
+
+  getOthers(): Promise<OtherAssetItem[]> {
+    return fetchLiveResourceWithFallback(
+      '/assets/others',
+      '/admin/assets/others',
+      validateOthersArray
+    );
   },
 
   getCatalogProducts(): Promise<KatalogProduct[]> {

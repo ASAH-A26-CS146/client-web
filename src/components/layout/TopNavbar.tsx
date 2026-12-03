@@ -7,6 +7,7 @@ import {
   FileImage,
   Flower2,
   Image as ImageIcon,
+  Layers,
   Moon,
   Redo2,
   RotateCcw,
@@ -31,6 +32,8 @@ export const TopNavbar: React.FC = () => {
     undo,
     redo,
     itemCount,
+    isLayerPanelOpen,
+    toggleLayerPanel,
     clearCanvas,
     exportCanvas,
     setIsPriceModalOpen,
@@ -57,12 +60,14 @@ export const TopNavbar: React.FC = () => {
 
   return (
     <header className="h-14 sm:h-16 w-full px-4 sm:px-6 flex items-center justify-between gap-2 desktop-landscape:gap-4 shrink-0 z-30 bg-transparent border-b-0 shadow-none">
-      {/* Left: Active Page Title (Mobile & Tablet Portrait) OR Brand Identity + Wrapped Pill Navigation in One Left-Anchored Group (Desktop & Tablet Landscape) */}
+      {/* Left: Active Page Title (Mobile & Tablet Portrait, kecuali BloomCraft) OR Brand Identity + Wrapped Pill Navigation in One Left-Anchored Group (Desktop & Tablet Landscape) */}
       <div className="flex items-center min-w-0 shrink-0">
-        {/* Mobile & Tablet Portrait: Active Page Title directly on left */}
-        <h1 className="desktop-landscape:hidden text-base sm:text-lg font-semibold tracking-tight text-foreground truncate">
-          {currentMenu.label}
-        </h1>
+        {/* Mobile & Tablet Portrait: Active Page Title directly on left (tidak ditampilkan pada BloomCraft) */}
+        {!isBloomCraft && (
+          <h1 className="desktop-landscape:hidden text-base sm:text-lg font-semibold tracking-tight text-foreground truncate">
+            {currentMenu.label}
+          </h1>
+        )}
 
         {/* Desktop & Tablet Landscape (>= 1024px & landscape): Left-Anchored Logo + Nav Pill Group */}
         <div className="hidden desktop-landscape:flex items-center gap-6 lg:gap-8 shrink-0">
@@ -159,6 +164,22 @@ export const TopNavbar: React.FC = () => {
                 className="h-9 w-9 sm:h-10 sm:w-10 p-0 inline-flex items-center justify-center rounded-md bg-muted/85 hover:bg-muted dark:bg-card/85 dark:hover:bg-card backdrop-blur-sm border border-border/85 shadow-xs hover:shadow-sm text-foreground hover:text-[#ec4899] dark:hover:text-[#f472b6] disabled:opacity-40 disabled:pointer-events-none shrink-0 transition"
               >
                 <RotateCcw className="w-4 h-4 shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleLayerPanel}
+                disabled={!isCanvasAssetsReady}
+                title="Pengatur Layer"
+                aria-label="Pengatur Layer"
+                aria-pressed={isLayerPanelOpen}
+                className={`h-9 w-9 sm:h-10 sm:w-10 p-0 inline-flex items-center justify-center rounded-md backdrop-blur-sm border shadow-xs hover:shadow-sm disabled:opacity-40 disabled:pointer-events-none shrink-0 transition ${
+                  isLayerPanelOpen
+                    ? 'bg-[#ec4899] dark:bg-[#f472b6] text-white dark:text-[#180814] border-transparent'
+                    : 'bg-muted/85 hover:bg-muted dark:bg-card/85 dark:hover:bg-card border-border/85 text-foreground'
+                }`}
+              >
+                <Layers className="w-4 h-4 shrink-0" />
               </button>
             </div>
 
