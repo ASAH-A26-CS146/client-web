@@ -62,16 +62,18 @@ export const TopNavbar: React.FC = () => {
     <header className="h-14 sm:h-16 w-full px-3 sm:px-6 flex items-center justify-between gap-2 desktop-landscape:gap-4 shrink-0 z-30 bg-transparent border-b-0 shadow-none text-[#26221e]">
       {/* Kiri: Label Kertas Tertempel Selotip */}
       <div className="flex items-center min-w-0 shrink-0">
-        {/* Mobile & Tablet Portrait: Potongan label tempel */}
-        <div className="desktop-landscape:hidden relative -rotate-1 rounded-[4px] border border-[#cbbba7] bg-[#fcf9f4] px-3 py-1 shadow-[2px_3px_0px_#dfd4c3]">
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-2 left-2.5 h-2.5 w-8 -rotate-3 border border-dashed border-[#c98b93] bg-[#dfb3b8]/65"
-          />
-          <h1 className="font-display text-sm sm:text-base font-semibold tracking-tight text-[#26221e] truncate">
-            {currentMenu.label}
-          </h1>
-        </div>
+        {/* Mobile & Tablet Portrait: Potongan label tempel (tidak ditampilkan di BloomCraft) */}
+        {!isBloomCraft && (
+          <div className="desktop-landscape:hidden relative -rotate-1 rounded-[4px] border border-[#cbbba7] bg-[#fcf9f4] px-3 py-1 shadow-[2px_3px_0px_#dfd4c3]">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-2 left-2.5 h-2.5 w-8 -rotate-3 border border-dashed border-[#c98b93] bg-[#dfb3b8]/65"
+            />
+            <h1 className="font-display text-sm sm:text-base font-semibold tracking-tight text-[#26221e] truncate">
+              {currentMenu.label}
+            </h1>
+          </div>
+        )}
 
         {/* Desktop & Tablet Landscape: Stiker Brand Tertempel + Kumpulan Tab Kertas */}
         <div className="hidden desktop-landscape:flex items-center gap-5 lg:gap-6 shrink-0">
