@@ -8,6 +8,7 @@ import {
   computeNormalizedScale,
   enforceLayerOrder,
   loadFabricImageSafe,
+  resolveFrontLayerOpacity,
   syncWrappingPartner,
 } from '../../utils/canvasLayerManager';
 import { QuickActionBar } from '../layout/QuickActionBar';
@@ -136,6 +137,9 @@ export const CanvasWorkspace: React.FC = () => {
             const wrapTargetDim = firstWrap.defaultHeightPx ?? 360;
             const sharedScale = computeNormalizedScale(frontImg, wrapTargetDim);
             const groupId = `starter-wrap-${firstWrap.id}`;
+            const resolvedFrontOpacity = resolveFrontLayerOpacity(
+              firstWrap.frontLayerOpacity
+            );
             const commonWrapTransform = {
               left: 260,
               top: 315,
@@ -146,7 +150,10 @@ export const CanvasWorkspace: React.FC = () => {
               angle: 0,
             };
 
-            backImg.set(commonWrapTransform);
+            backImg.set({
+              ...commonWrapTransform,
+              opacity: 1,
+            });
             Object.assign(backImg, {
               id: `${groupId}-back`,
               name: `Wrapping ${firstWrap.name}`,
@@ -154,6 +161,7 @@ export const CanvasWorkspace: React.FC = () => {
               assetId: firstWrap.id,
               wrappingId: firstWrap.id,
               wrappingName: firstWrap.name,
+              frontLayerOpacity: resolvedFrontOpacity,
               basePrice: firstWrap.basePrice,
               assetCategory: 'wrapping',
               category: 'wrapping',
@@ -162,7 +170,10 @@ export const CanvasWorkspace: React.FC = () => {
               targetMaxDimension: wrapTargetDim,
             });
 
-            frontImg.set(commonWrapTransform);
+            frontImg.set({
+              ...commonWrapTransform,
+              opacity: resolvedFrontOpacity,
+            });
             Object.assign(frontImg, {
               id: `${groupId}-front`,
               name: `Wrapping ${firstWrap.name}`,
@@ -170,6 +181,7 @@ export const CanvasWorkspace: React.FC = () => {
               assetId: firstWrap.id,
               wrappingId: firstWrap.id,
               wrappingName: firstWrap.name,
+              frontLayerOpacity: resolvedFrontOpacity,
               basePrice: firstWrap.basePrice,
               assetCategory: 'wrapping',
               category: 'wrapping',

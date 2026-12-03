@@ -40,6 +40,7 @@ import {
   getObjectMeta,
   isWrappingObject,
   loadFabricImageSafe,
+  resolveFrontLayerOpacity,
   syncWrappingPartner,
 } from '../utils/canvasLayerManager';
 
@@ -513,7 +514,7 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [canvas, saveHistory, syncItemCount, isHistoryProcessingRef]);
 
-  // Add a Flower (Bunga) — strictly NO-SCALE and sandwiched between Wrapping
+  // Add a Flower (Bunga) - strictly NO-SCALE and sandwiched between Wrapping
   const addFlowerAsset = useCallback(
     async (asset: FlowerAssetItem) => {
       if (!canvas) return;
@@ -612,6 +613,9 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
         const sharedScale = computeNormalizedScale(frontImg, preservedTargetDim);
         const groupId = createUid(`wrap-group-${wrapping.id}`);
+        const resolvedFrontOpacity = resolveFrontLayerOpacity(
+          wrapping.frontLayerOpacity
+        );
 
         const commonTransform = {
           left: preservedLeft,
@@ -624,7 +628,10 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           flipX: preservedFlipX,
         };
 
-        backImg.set(commonTransform);
+        backImg.set({
+          ...commonTransform,
+          opacity: 1,
+        });
         Object.assign(backImg, {
           id: `${groupId}-back`,
           name: `Wrapping ${wrapping.name}`,
@@ -632,6 +639,7 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           assetId: wrapping.id,
           wrappingId: wrapping.id,
           wrappingName: wrapping.name,
+          frontLayerOpacity: resolvedFrontOpacity,
           basePrice: wrapping.basePrice,
           assetCategory: 'wrapping',
           category: 'wrapping',
@@ -640,7 +648,10 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           targetMaxDimension: defaultWrapDim,
         });
 
-        frontImg.set(commonTransform);
+        frontImg.set({
+          ...commonTransform,
+          opacity: resolvedFrontOpacity,
+        });
         Object.assign(frontImg, {
           id: `${groupId}-front`,
           name: `Wrapping ${wrapping.name}`,
@@ -648,6 +659,7 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           assetId: wrapping.id,
           wrappingId: wrapping.id,
           wrappingName: wrapping.name,
+          frontLayerOpacity: resolvedFrontOpacity,
           basePrice: wrapping.basePrice,
           assetCategory: 'wrapping',
           category: 'wrapping',
@@ -663,7 +675,7 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         enforceLayerOrder(canvas);
         syncWrappingPartner(canvas, frontImg);
 
-        canvas.setActiveObject(frontImg);
+        canvas.setActiveObject(resolvedFrontOpacity > 0 ? frontImg : backImg);
         canvas.requestRenderAll();
       } finally {
         isBatchUpdatingRef.current = false;

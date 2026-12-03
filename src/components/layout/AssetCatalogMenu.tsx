@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Flower2, FolderOpen, RotateCcw } from 'lucide-react';
 import { useCanvasContext } from '../../context/CanvasContext';
 import type { CatalogCategory } from '../../types/canvas.types';
+import { resolveFrontLayerOpacity } from '../../utils/canvasLayerManager';
 import { Button } from '../ui/button';
 import { Skeleton } from '../ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
@@ -111,6 +112,9 @@ export const AssetCatalogMenu: React.FC = () => {
                         alt={`${wrap.name} Depan`}
                         loading="lazy"
                         draggable={false}
+                        style={{
+                          opacity: resolveFrontLayerOpacity(wrap.frontLayerOpacity),
+                        }}
                         onError={() => markAssetFailed(`wrap-${wrap.id}`)}
                         className="absolute inset-0 w-full h-full object-contain group-hover:scale-105 transition-transform"
                       />

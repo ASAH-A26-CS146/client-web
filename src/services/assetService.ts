@@ -6,6 +6,7 @@ import type {
   WrappingAssetItem,
 } from '../types/api.types';
 import { apiClient, ApiClientError } from './apiClient';
+import { resolveFrontLayerOpacity } from '../utils/canvasLayerManager';
 
 /**
  * Menormalisasi URL gambar dari API:
@@ -102,6 +103,7 @@ function validateWrappingsArray(rawData: unknown): WrappingAssetItem[] {
       ...item,
       frontImageUrl: resolveAssetUrl(item.frontImageUrl),
       backImageUrl: resolveAssetUrl(item.backImageUrl),
+      frontLayerOpacity: resolveFrontLayerOpacity(item.frontLayerOpacity),
       basePrice:
         typeof item.basePrice === 'number' && item.basePrice > 0
           ? item.basePrice

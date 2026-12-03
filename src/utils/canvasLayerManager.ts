@@ -35,6 +35,17 @@ export async function loadFabricImageSafe(url: string): Promise<FabricImage> {
   }
 }
 
+/**
+ * Menormalisasi nilai opasitas lapisan depan wrapping (`frontLayerOpacity` dari GET /assets/wrappings).
+ * Nilai valid di-clamp ketat ke rentang [0, 1]; jika undefined/null/NaN gunakan fallback 1.
+ */
+export function resolveFrontLayerOpacity(rawOpacity?: number | null): number {
+  if (typeof rawOpacity === 'number' && Number.isFinite(rawOpacity)) {
+    return Math.min(1, Math.max(0, rawOpacity));
+  }
+  return 1;
+}
+
 export const CUSTOM_SERIALIZED_PROPS = [
   'id',
   'name',
@@ -47,6 +58,8 @@ export const CUSTOM_SERIALIZED_PROPS = [
   'wrappingGroupId',
   'wrappingId',
   'wrappingName',
+  'frontLayerOpacity',
+  'opacity',
   'unitPrice',
   'basePrice',
   'isArtboard',
@@ -89,6 +102,7 @@ export interface CustomFabricMeta {
   wrappingGroupId?: string;
   wrappingId?: string;
   wrappingName?: string;
+  frontLayerOpacity?: number;
   unitPrice?: number;
   basePrice?: number;
   isArtboard?: boolean;
@@ -159,10 +173,13 @@ export function applyObjectConstraints(obj: FabricObject, targetMaxDimension?: n
     }
 
     const isFrontWrapping = meta.wrappingRole === 'wrapping-front';
+    const resolvedFrontOpacity = resolveFrontLayerOpacity(meta.frontLayerOpacity);
+    const isFrontInteractable = resolvedFrontOpacity > 0;
 
     obj.set({
-      selectable: true,
-      evented: true,
+      opacity: isFrontWrapping ? resolvedFrontOpacity : 1,
+      selectable: isFrontWrapping ? isFrontInteractable : true,
+      evented: isFrontWrapping ? isFrontInteractable : true,
       lockMovementX: false,
       lockMovementY: false,
       lockScalingX: false,
@@ -290,6 +307,7 @@ export function syncWrappingPartner(canvas: Canvas, sourceObj: FabricObject) {
       sourceRole && candMeta.wrappingRole && candMeta.wrappingRole !== sourceRole;
 
     if (isPartnerByGroup || isPartnerByRole) {
+      const isCandidateFront = candMeta.wrappingRole === 'wrapping-front';
       candidate.set({
         left: sourceObj.left,
         top: sourceObj.top,
@@ -300,6 +318,9 @@ export function syncWrappingPartner(canvas: Canvas, sourceObj: FabricObject) {
         flipY: sourceObj.flipY,
         originX: 'center',
         originY: 'center',
+        opacity: isCandidateFront
+          ? resolveFrontLayerOpacity(candMeta.frontLayerOpacity)
+          : 1,
       });
       candidate.setCoords();
     }
