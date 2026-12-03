@@ -17,7 +17,7 @@ export const QuickActionBar: React.FC = () => {
   const isWrapping = activeObjectCategory === 'wrapping';
 
   const baseButtonClass =
-    'min-w-[54px] sm:min-w-[60px] h-11 sm:h-12 px-2 py-1 rounded-md flex flex-col items-center justify-center gap-0.5 bg-muted/85 hover:bg-muted dark:bg-card/85 dark:hover:bg-card backdrop-blur-sm border border-border/85 shadow-xs hover:shadow-sm active:scale-[0.98] transition-all text-foreground';
+    'min-w-[54px] sm:min-w-[60px] h-11 sm:h-12 px-2 py-1 rounded-[2px] flex flex-col items-center justify-center gap-0.5 bg-[#fcf9f4] hover:bg-[#f4ece0] border border-[#cbbba7] shadow-[1px_2px_0px_#e2d6c5] active:scale-[0.98] transition-all text-[#26221e] cursor-pointer';
 
   return (
     <div
@@ -25,7 +25,6 @@ export const QuickActionBar: React.FC = () => {
       aria-label="Aksi elemen terpilih"
       className="absolute bottom-2.5 tablet-landscape:bottom-auto tablet-landscape:top-3 left-1/2 -translate-x-1/2 z-30 max-w-full px-2 flex items-center justify-center gap-1.5 sm:gap-2 bg-transparent border-0 p-0 shadow-none"
     >
-      {/* For Bunga ONLY: Naikkan & Turunkan */}
       {!isWrapping && (
         <>
           <button
@@ -35,7 +34,7 @@ export const QuickActionBar: React.FC = () => {
             aria-label="Naikkan"
             className={baseButtonClass}
           >
-            <ArrowUp className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <ArrowUp className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#5e735c] shrink-0" />
             <span className="text-[10px] leading-tight font-medium whitespace-nowrap">
               Naikkan
             </span>
@@ -48,7 +47,7 @@ export const QuickActionBar: React.FC = () => {
             aria-label="Turunkan"
             className={baseButtonClass}
           >
-            <ArrowDown className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <ArrowDown className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#5e735c] shrink-0" />
             <span className="text-[10px] leading-tight font-medium whitespace-nowrap">
               Turunkan
             </span>
@@ -56,7 +55,6 @@ export const QuickActionBar: React.FC = () => {
         </>
       )}
 
-      {/* Balik (Flip Horizontal) */}
       <button
         type="button"
         onClick={flipHorizontal}
@@ -64,19 +62,18 @@ export const QuickActionBar: React.FC = () => {
         aria-label="Balik"
         className={baseButtonClass}
       >
-        <FlipHorizontal2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+        <FlipHorizontal2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#5e735c] shrink-0" />
         <span className="text-[10px] leading-tight font-medium whitespace-nowrap">
           Balik
         </span>
       </button>
 
-      {/* Hapus */}
       <button
         type="button"
         onClick={deleteSelectedObject}
         title={isWrapping ? 'Hapus wrapping' : 'Hapus bunga'}
         aria-label="Hapus"
-        className="min-w-[54px] sm:min-w-[60px] h-11 sm:h-12 px-2 py-1 rounded-md flex flex-col items-center justify-center gap-0.5 bg-muted/85 hover:bg-destructive/10 dark:bg-card/85 dark:hover:bg-destructive/15 backdrop-blur-sm border border-border/85 shadow-xs hover:shadow-sm active:scale-[0.98] transition-all text-destructive"
+        className="min-w-[54px] sm:min-w-[60px] h-11 sm:h-12 px-2 py-1 rounded-[2px] flex flex-col items-center justify-center gap-0.5 bg-[#fcf9f4] hover:bg-[#dfb3b8]/30 border border-[#c98b93] shadow-[1px_2px_0px_#e2d6c5] active:scale-[0.98] transition-all text-[#6e3f46] cursor-pointer"
       >
         <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
         <span className="text-[10px] leading-tight font-medium whitespace-nowrap">

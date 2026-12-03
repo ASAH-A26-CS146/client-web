@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Flower2, MessageCircle, Send } from 'lucide-react';
 import { useCanvasContext } from '../../context/CanvasContext';
 import type { KatalogProduct } from '../../types/canvas.types';
@@ -24,6 +24,13 @@ interface ProductDetailModalProps {
   onClose: () => void;
 }
 
+const COLOR_SWATCHES = [
+  { name: 'Blush Mawar', hex: '#dfb3b8' },
+  { name: 'Hijau Sage', hex: '#778e74' },
+  { name: 'Krem Kertas', hex: '#efe3cf' },
+  { name: 'Terracotta Hangat', hex: '#c9856b' },
+];
+
 export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   product,
   onClose,
@@ -31,11 +38,25 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const { storeSettings } = useCanvasContext();
   const [customerName, setCustomerName] = useState<string>('');
   const [greetingNote, setGreetingNote] = useState<string>('');
+  const [selectedColor, setSelectedColor] = useState<string>('');
   const [isImageError, setIsImageError] = useState<boolean>(false);
+
+  const colorOptions = useMemo(() => {
+    if (!product) return COLOR_SWATCHES;
+    const baseColor = product.wrappingColor?.trim();
+    if (!baseColor) return COLOR_SWATCHES;
+    const exists = COLOR_SWATCHES.some(
+      (c) => c.name.toLowerCase() === baseColor.toLowerCase()
+    );
+    return exists
+      ? COLOR_SWATCHES
+      : [{ name: baseColor, hex: '#d8b4b8' }, ...COLOR_SWATCHES];
+  }, [product]);
 
   useEffect(() => {
     if (product) {
       setIsImageError(false);
+      setSelectedColor(product.wrappingColor?.trim() || COLOR_SWATCHES[0].name);
     }
   }, [product]);
 
@@ -43,10 +64,21 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
   const handleOrderProductViaWhatsApp = (e: React.FormEvent) => {
     e.preventDefault();
+    const noteWithProductAndColor = [
+      `Produk dipilih: ${product.name}`,
+      selectedColor ? `Pilihan warna: ${selectedColor}` : '',
+      greetingNote.trim() ? `Catatan: ${greetingNote.trim()}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
     const waUrl = buildKatalogWhatsAppOrderUrl({
-      product,
+      product: {
+        ...product,
+        wrappingColor: selectedColor || product.wrappingColor,
+      },
       customerName,
-      greetingNote,
+      greetingNote: noteWithProductAndColor,
       whatsappNumber: storeSettings?.storeProfile.whatsappNumber,
     });
     window.open(waUrl, '_blank', 'noopener,noreferrer');
@@ -60,12 +92,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     <Dialog open={Boolean(product)} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         onOpenAutoFocus={(e) => e.preventDefault()}
-        className="sm:max-w-2xl p-0"
+        className="sm:max-w-2xl p-0 bg-[#fcf9f4] border-[#dfd5c7] text-[#26221e]"
       >
-        <DialogHeader>
-          <DialogTitle className="truncate">{product.name}</DialogTitle>
+        <DialogHeader className="border-b border-[#e8dfd2] bg-[#f7f1e7]">
+          <DialogTitle className="font-display text-lg text-[#26221e] truncate">
+            {product.name}
+          </DialogTitle>
           <DialogDescription className="sr-only">
-            Detail komposisi bunga dan pemesanan produk katalog
+            Quick view foto buket, pilihan warna, dan pemesanan via WhatsApp
           </DialogDescription>
         </DialogHeader>
 
@@ -75,9 +109,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
         >
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-5">
-              {/* Product Image */}
-              <div className="sm:col-span-5">
-                <div className="aspect-[4/5] w-full rounded-md overflow-hidden bg-muted border border-border">
+              {/* Foto Besar Quick View */}
+              <div className="sm:col-span-6">
+                <div className="relative aspect-[4/5] w-full rounded-xl overflow-hidden bg-[#f2e8da] border border-[#dfd5c7] shadow-[0_6px_16px_-10px_rgba(38,34,30,0.2)]">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 -rotate-1 h-4 w-14 rounded-[2px] bg-[#f3e5c8]/90 border border-[#e2d2b5] z-10"
+                  />
                   {product.imageUrl && !isImageError ? (
                     <img
                       src={product.imageUrl}
@@ -87,80 +125,101 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-muted-foreground">
-                      <Flower2 className="w-8 h-8" />
+                    <div className="w-full h-full flex flex-col items-center justify-center text-[#5e735c] gap-1">
+                      <Flower2 className="w-9 h-9" />
+                      <span className="font-hand text-base text-[#5c5349]">
+                        {product.name}
+                      </span>
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* Product Details */}
-              <div className="sm:col-span-7 flex flex-col justify-between space-y-4">
+              {/* Detail + Pilihan Warna */}
+              <div className="sm:col-span-6 flex flex-col justify-between space-y-4">
                 <div className="space-y-3">
                   <div className="flex items-baseline gap-2.5 tabular-nums">
-                    <span className="text-xl font-semibold text-foreground">
+                    <span className="font-display text-xl font-semibold text-[#3f523e]">
                       {formatRupiah(finalPrice)}
                     </span>
                     {hasDiscount && (
-                      <span className="text-sm text-muted-foreground line-through">
+                      <span className="text-sm text-[#8a7d70] line-through">
                         {formatRupiah(product.price)}
                       </span>
                     )}
                   </div>
 
-                  <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[#5c5349] leading-relaxed">
                     {product.description}
                   </p>
 
-                  <div className="p-3.5 rounded-lg bg-muted/40 border border-border space-y-2">
-                    <div className="text-xs font-medium text-foreground">
-                      Komposisi bunga
+                  {/* Pilihan Warna */}
+                  <div className="p-3 rounded-xl bg-[#f7f1e7] border border-[#dfd5c7] space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-[#26221e]">
+                        Pilihan warna
+                      </span>
+                      <span className="font-hand text-base text-[#5e735c]">
+                        {selectedColor}
+                      </span>
                     </div>
-                    <div className="divide-y divide-border text-xs text-muted-foreground">
+                    <div className="flex flex-wrap gap-2">
+                      {colorOptions.map((swatch) => {
+                        const active = selectedColor === swatch.name;
+                        return (
+                          <button
+                            key={swatch.name}
+                            type="button"
+                            onClick={() => setSelectedColor(swatch.name)}
+                            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs border transition-all cursor-pointer ${
+                              active
+                                ? 'border-[#3f523e] bg-[#fcf9f4] font-semibold text-[#26221e] ring-1 ring-[#5e735c]'
+                                : 'border-[#dfd5c7] bg-[#fcf9f4]/70 text-[#5c5349] hover:border-[#c98b93]'
+                            }`}
+                          >
+                            <span
+                              className="w-3 h-3 rounded-full border border-[#26221e]/20 shrink-0"
+                              style={{ backgroundColor: swatch.hex }}
+                            />
+                            <span>{swatch.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-[#f7f1e7] border border-[#dfd5c7] space-y-1.5">
+                    <div className="text-xs font-semibold text-[#26221e]">
+                      Komposisi buket
+                    </div>
+                    <div className="divide-y divide-[#e5dccf] text-xs text-[#5c5349]">
                       {product.flowersIncluded.map((fl) => (
                         <div
                           key={fl.name}
-                          className="py-1.5 first:pt-0 last:pb-0 flex items-center justify-between"
+                          className="py-1 first:pt-0 last:pb-0 flex items-center justify-between"
                         >
                           <span>{fl.name}</span>
-                          <span className="font-medium text-foreground tabular-nums">
+                          <span className="font-medium text-[#26221e] tabular-nums">
                             {fl.quantity} tangkai
                           </span>
                         </div>
                       ))}
                     </div>
                   </div>
-
-                  <div className="grid grid-cols-2 gap-3 text-xs">
-                    <div className="p-3 rounded-md bg-muted/40 border border-border">
-                      <div className="text-muted-foreground">Warna wrapping</div>
-                      <div className="font-medium text-foreground mt-0.5">
-                        {product.wrappingColor}
-                      </div>
-                    </div>
-
-                    <div className="p-3 rounded-md bg-muted/40 border border-border">
-                      <div className="text-muted-foreground">Ukuran buket</div>
-                      <div className="font-medium text-foreground mt-0.5">
-                        {product.size}
-                      </div>
-                    </div>
-                  </div>
                 </div>
               </div>
             </div>
 
-            <Separator />
+            <Separator className="bg-[#e5dccf]" />
 
-            {/* Customer Inputs */}
             <div className="space-y-3">
               <div>
                 <label
                   htmlFor="modal-customer-name"
-                  className="block text-xs font-medium text-foreground mb-1"
+                  className="block text-xs font-medium text-[#26221e] mb-1"
                 >
                   Nama pemesan{' '}
-                  <span className="text-muted-foreground">(opsional)</span>
+                  <span className="text-[#786c60]">(opsional)</span>
                 </label>
                 <Input
                   id="modal-customer-name"
@@ -169,40 +228,37 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   onChange={(e) => setCustomerName(e.target.value)}
                   onKeyDown={(e) => e.stopPropagation()}
                   placeholder="Contoh: Nadia Putri"
-                  className="rounded-md text-[14px]"
+                  className="rounded-xl border-[#dfd5c7] bg-[#f7f1e7] text-[#26221e] text-[14px]"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="modal-greeting-note"
-                  className="block text-xs font-medium text-foreground mb-1"
+                  className="block text-xs font-medium text-[#26221e] mb-1"
                 >
                   Catatan kartu ucapan{' '}
-                  <span className="text-muted-foreground">
-                    (opsional, bisa beberapa baris)
+                  <span className="text-[#786c60]">
+                    (opsional, nama produk &amp; warna otomatis disertakan)
                   </span>
                 </label>
                 <Textarea
                   id="modal-greeting-note"
-                  rows={3}
+                  rows={2}
                   value={greetingNote}
                   onChange={(e) => setGreetingNote(e.target.value)}
                   onKeyDown={(e) => e.stopPropagation()}
-                  placeholder={
-                    'Contoh:\nSelamat ulang tahun!\nSemoga selalu bahagia dan sukses selalu.'
-                  }
-                  className="rounded-md text-[14px]"
+                  placeholder="Contoh: Selamat wisuda ya, semoga makin sukses!"
+                  className="rounded-xl border-[#dfd5c7] bg-[#f7f1e7] text-[#26221e] text-[14px]"
                 />
               </div>
             </div>
           </div>
 
-          {/* Pinned Footer Primary CTA */}
-          <DialogFooter>
+          <DialogFooter className="border-t border-[#e8dfd2] bg-[#f7f1e7]">
             <Button
               type="submit"
-              className="w-full h-11 rounded-md font-semibold text-sm"
+              className="w-full h-11 rounded-xl bg-[#5e735c] hover:bg-[#4e614c] text-[#fcf9f4] font-semibold text-sm cursor-pointer"
             >
               <MessageCircle className="w-4 h-4" />
               <span>Pesan via WhatsApp</span>
