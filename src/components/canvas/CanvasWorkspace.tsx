@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas, Point, Rect, Shadow } from 'fabric';
 import { Loader2, Maximize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { useCanvasContext } from '../../context/CanvasContext';
@@ -13,6 +13,8 @@ import {
   syncWrappingPartner,
 } from '../../utils/canvasLayerManager';
 import { QuickActionBar } from '../layout/QuickActionBar';
+
+const ARTBOARD_SAFE_MARGIN = 28;
 
 export const CanvasWorkspace: React.FC = () => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -49,6 +51,36 @@ export const CanvasWorkspace: React.FC = () => {
 
   const [isPanningMode, setIsPanningMode] = useState(false);
 
+  // Pusatkan & sesuaikan artboard dengan ruang napas aman agar bayangan & sisi atas/kiri tidak terpotong
+  const centerArtboardWithMargin = useCallback(
+    (targetCanvas: Canvas, containerEl: HTMLDivElement) => {
+      const vw = containerEl.clientWidth || 800;
+      const vh = containerEl.clientHeight || 600;
+      const bw = artboardSize.width || 520;
+      const bh = artboardSize.height || 580;
+
+      const availW = Math.max(160, vw - ARTBOARD_SAFE_MARGIN * 2);
+      const availH = Math.max(160, vh - ARTBOARD_SAFE_MARGIN * 2 - 24);
+      const fitScale = Math.min(availW / bw, availH / bh, 1);
+      const clampedScale = Math.min(Math.max(fitScale, 0.15), 3.0);
+
+      const offsetX = (vw - bw * clampedScale) / 2;
+      const offsetY = (vh - bh * clampedScale) / 2 + 8;
+
+      targetCanvas.setViewportTransform([
+        clampedScale,
+        0,
+        0,
+        clampedScale,
+        offsetX,
+        offsetY,
+      ]);
+      targetCanvas.requestRenderAll();
+      syncZoomState(Math.round(clampedScale * 100));
+    },
+    [artboardSize.width, artboardSize.height, syncZoomState]
+  );
+
   // Initialize Fabric.js Canvas once on mount with React 18 Strict Mode safe cleanup
   useEffect(() => {
     const canvasEl = canvasElRef.current;
@@ -73,14 +105,14 @@ export const CanvasWorkspace: React.FC = () => {
       fabricCanvas.upperCanvasEl.style.pointerEvents = 'auto';
     }
 
-    // Main 1:1 Artboard Surface (540x540)
+    // Main Artboard Surface dengan bayangan lembut yang tidak terpotong
     const artboard = new Rect({
       left: 0,
       top: 0,
       width: artboardSize.width || 520,
       height: artboardSize.height || 580,
-      rx: 6,
-      ry: 6,
+      rx: 8,
+      ry: 8,
       fill: '#FCF9F4',
       stroke: '#D6C9B6',
       strokeWidth: 1.5,
@@ -90,10 +122,10 @@ export const CanvasWorkspace: React.FC = () => {
       hasBorders: false,
       hoverCursor: 'default',
       shadow: new Shadow({
-        color: 'rgba(38, 34, 30, 0.14)',
-        blur: 22,
-        offsetX: 3,
-        offsetY: 8,
+        color: 'rgba(38, 34, 30, 0.12)',
+        blur: 18,
+        offsetX: 0,
+        offsetY: 6,
       }),
     });
     Object.assign(artboard, {
@@ -103,7 +135,7 @@ export const CanvasWorkspace: React.FC = () => {
     });
 
     fabricCanvas.add(artboard);
-    fabricCanvas.requestRenderAll();
+    centerArtboardWithMargin(fabricCanvas, containerEl);
 
     setArtboardRef(artboard);
     setCanvas(fabricCanvas);
@@ -114,7 +146,13 @@ export const CanvasWorkspace: React.FC = () => {
       setArtboardRef(null);
       void fabricCanvas.dispose();
     };
-  }, [setCanvas, setArtboardRef, artboardSize.width, artboardSize.height]);
+  }, [
+    setCanvas,
+    setArtboardRef,
+    artboardSize.width,
+    artboardSize.height,
+    centerArtboardWithMargin,
+  ]);
 
   // Load initial bouquet arrangement once Full Asset Preloading Gate completes (isCanvasAssetsReady === true)
   useEffect(() => {
@@ -595,7 +633,7 @@ export const CanvasWorkspace: React.FC = () => {
     >
       {/* Catatan kecil di pojok kiri atas meja kerja (menampilkan konteks AI jika diarahkan dari ChatBot) */}
       {builderPreferenceContext ? (
-        <div className="flex items-center gap-2 absolute top-2.5 left-2.5 sm:top-3 sm:left-3 z-20 max-w-[calc(100%-8.5rem)] rounded-[12px] border border-[#c98b93] bg-[#fcf9f4] px-3 py-1.5 text-xs text-[#26221e] shadow-[2px_3px_0px_#dfd4c3]">
+        <div className="flex items-center gap-2 absolute top-3 left-3 z-20 max-w-[calc(100%-9.5rem)] rounded-xl border border-[#c98b93] bg-[#fcf9f4] px-3 py-1.5 text-xs text-[#26221e] shadow-xs">
           <span className="h-2 w-2 rounded-full bg-[#5e735c] shrink-0" />
           <span className="truncate">
             {[
@@ -625,7 +663,7 @@ export const CanvasWorkspace: React.FC = () => {
           </button>
         </div>
       ) : (
-        <div className="pointer-events-none hidden sm:flex items-center gap-2 absolute top-3 left-3 z-10 -rotate-1 rounded-[12px] border border-[#cbbba7] bg-[#fcf9f4] px-3 py-1 text-xs text-[#26221e] shadow-[2px_3px_0px_#dfd4c3]">
+        <div className="pointer-events-none hidden sm:flex items-center gap-2 absolute top-3 left-3 z-10 rounded-xl border border-[#cbbba7] bg-[#fcf9f4]/95 px-3 py-1.5 text-xs text-[#26221e] shadow-xs">
           <span className="h-2 w-2 rounded-full bg-[#c98b93]" />
           <span className="font-display font-semibold">Meja Rangkai</span>
           <span className="font-hand text-base text-[#5e735c] leading-none">
@@ -698,7 +736,7 @@ export const CanvasWorkspace: React.FC = () => {
 
       {/* Viewport Zoom Controls */}
       <div
-        className={`absolute top-2.5 right-2.5 tablet-landscape:top-auto tablet-landscape:bottom-3 tablet-landscape:right-3 z-10 flex items-center rounded-full bg-[#fcf9f4] border border-[#cbbba7] shadow-[2px_3px_0px_#dfd4c3] divide-x divide-[#e2d8c8] transition-opacity ${
+        className={`absolute top-3 right-3 tablet-landscape:top-auto tablet-landscape:bottom-3 tablet-landscape:right-3 z-10 flex items-center rounded-xl bg-[#fcf9f4]/95 border border-[#cbbba7] shadow-xs divide-x divide-[#e2d8c8] transition-opacity ${
           !isCanvasAssetsReady ? 'opacity-40 pointer-events-none' : 'opacity-100'
         }`}
       >
@@ -706,7 +744,7 @@ export const CanvasWorkspace: React.FC = () => {
           type="button"
           onClick={() => setZoomLevel(zoom - 15)}
           aria-label="Zoom Out Viewport"
-          className="w-8 h-8 rounded-l-full flex items-center justify-center text-[#5c5349] hover:text-[#26221e] hover:bg-[#dfb3b8]/25 active:scale-95 transition cursor-pointer"
+          className="w-8 h-8 rounded-l-xl flex items-center justify-center text-[#5c5349] hover:text-[#26221e] hover:bg-[#dfb3b8]/25 active:scale-95 transition cursor-pointer"
         >
           <Minus className="w-3.5 h-3.5" />
         </button>
@@ -723,7 +761,7 @@ export const CanvasWorkspace: React.FC = () => {
           type="button"
           onClick={() => setZoomLevel(zoom + 15)}
           aria-label="Zoom In Viewport"
-          className="w-8 h-8 rounded-r-full flex items-center justify-center text-[#5c5349] hover:text-[#26221e] hover:bg-[#dfb3b8]/25 active:scale-95 transition cursor-pointer"
+          className="w-8 h-8 rounded-r-xl flex items-center justify-center text-[#5c5349] hover:text-[#26221e] hover:bg-[#dfb3b8]/25 active:scale-95 transition cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
         </button>
