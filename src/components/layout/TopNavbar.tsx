@@ -8,10 +8,8 @@ import {
   Flower2,
   Image as ImageIcon,
   Layers,
-  Moon,
   Redo2,
   RotateCcw,
-  Sun,
   Undo2,
 } from 'lucide-react';
 import { useCanvasContext } from '../../context/CanvasContext';
@@ -20,8 +18,6 @@ import { Button } from '../ui/button';
 
 export const TopNavbar: React.FC = () => {
   const {
-    theme,
-    toggleTheme,
     activeRoute,
     setActiveRoute,
     storeSettings,
@@ -335,23 +331,6 @@ export const TopNavbar: React.FC = () => {
             <span className="hidden sm:inline">Reset Chat</span>
           </Button>
         )}
-
-        {/* Theme Mode Switcher */}
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          onClick={toggleTheme}
-          title={theme === 'dark' ? 'Ubah ke Light Mode' : 'Ubah ke Dark Mode'}
-          aria-label="Ubah tema tampilan"
-          className="rotate-1 hover:rotate-0 h-9 w-9 sm:h-10 sm:w-10 p-0 rounded-[4px] border border-[#cbbba7] bg-[#fcf9f4] hover:bg-[#f4ece0] text-[#26221e] shadow-[2px_3px_0px_#dfd4c3] shrink-0 cursor-pointer"
-        >
-          {theme === 'dark' ? (
-            <Sun className="w-4 h-4 text-[#c98b93]" />
-          ) : (
-            <Moon className="w-4 h-4 text-[#5e735c]" />
-          )}
-        </Button>
       </div>
     </header>
   );

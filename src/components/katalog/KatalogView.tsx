@@ -300,7 +300,7 @@ export const KatalogView: React.FC = () => {
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-transparent text-[#26221e] pb-10 select-text">
-      {/* Header Pencarian & Tab Momen Bergaya Label Kertas / Stiker */}
+      {/* Header Pencarian & Tab Momen Bergaya Label Kertas */}
       <div className="sticky top-0 z-20 bg-[#f7f1e7]/95 backdrop-blur-md border-b border-[#dfd5c7] px-4 sm:px-6 py-3">
         <div className="max-w-6xl mx-auto space-y-2.5">
           <div className="flex items-center gap-2 sm:gap-3">
@@ -337,15 +337,14 @@ export const KatalogView: React.FC = () => {
             </Button>
           </div>
 
-          {/* Tab Kategori Dinamis dari GET /api/v1/catalog */}
+          {/* Tab Kategori Dinamis Lurus Sejajar dari GET /api/v1/catalog */}
           <div
             role="tablist"
             aria-label="Filter kategori buket"
             className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1"
           >
-            {categoryTabs.map((category, idx) => {
+            {categoryTabs.map((category) => {
               const isActive = selectedCategory === category;
-              const stickerTilt = idx % 2 === 0 ? '-rotate-1' : 'rotate-1';
               return (
                 <button
                   key={category}
@@ -353,10 +352,10 @@ export const KatalogView: React.FC = () => {
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setSelectedCategory(category)}
-                  className={`relative px-3 py-1 rounded-sm border text-xs font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${stickerTilt} ${
+                  className={`relative px-3.5 py-1 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                     isActive
-                      ? 'border-[#3f523e] bg-[#5e735c] text-[#fcf9f4] shadow-[2px_3px_0px_#c98b93] rotate-0'
-                      : 'border-[#d6cab9] bg-[#fcf9f4] text-[#5c5349] shadow-[1px_2px_0px_#e4d9c8] hover:border-[#c98b93] hover:text-[#26221e]'
+                      ? 'border-[#3f523e] bg-[#5e735c] text-[#fcf9f4] font-semibold shadow-[0_2px_0px_#c98b93]'
+                      : 'border-[#d6cab9] bg-[#fcf9f4] text-[#5c5349] shadow-[0_1px_0px_#e4d9c8] hover:border-[#c98b93] hover:text-[#26221e]'
                   }`}
                 >
                   {category}
