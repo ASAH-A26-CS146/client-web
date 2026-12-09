@@ -2,12 +2,29 @@ import type { Canvas, FabricObject } from 'fabric';
 import type { LucideIcon } from 'lucide-react';
 import type {
   AiAssistantConfig,
+  AiCanvasBuilderCta,
+  AiCanvasBuilderInitialConfig,
+  AiChatRequest,
+  AiChatResponse,
+  AiChatSlots,
+  AiCtaPayload,
+  AiHealthData,
+  AiNextAction,
+  AiSelectionField,
+  AiSelectionRequest,
+  AiWhatsappCta,
   ApiErrorCode,
   ApiResponseEnvelope,
+  BuilderPreset,
+  BuilderPresetItem,
+  CanvasBuilderInitialConfig,
+  CatalogProduct,
   ChatApiResponse,
+  ChatProductContext,
   ChatRequestMessage,
   FillerAssetItem,
   FlowerAssetItem,
+  FlowerIncludedItem,
   HealthCheckData,
   KatalogFlowerIncluded,
   KatalogProduct,
@@ -22,12 +39,29 @@ import type {
 
 export type {
   AiAssistantConfig,
+  AiCanvasBuilderCta,
+  AiCanvasBuilderInitialConfig,
+  AiChatRequest,
+  AiChatResponse,
+  AiChatSlots,
+  AiCtaPayload,
+  AiHealthData,
+  AiNextAction,
+  AiSelectionField,
+  AiSelectionRequest,
+  AiWhatsappCta,
   ApiErrorCode,
   ApiResponseEnvelope,
+  BuilderPreset,
+  BuilderPresetItem,
+  CanvasBuilderInitialConfig,
+  CatalogProduct,
   ChatApiResponse,
+  ChatProductContext,
   ChatRequestMessage,
   FillerAssetItem,
   FlowerAssetItem,
+  FlowerIncludedItem,
   HealthCheckData,
   KatalogFlowerIncluded,
   KatalogProduct,
@@ -55,6 +89,15 @@ export interface ChatErrorState {
   userMessage: string;
   retryable: boolean;
   failedPrompt: string;
+  statusCode?: number;
+  retryAfterSeconds?: number;
+  fallbackWhatsappUrl?: string;
+  fallbackWhatsappLabel?: string;
+  failedSelection?: {
+    field: AiSelectionField;
+    value: string | number;
+    displayLabel: string;
+  };
 }
 
 export type AppRouteId =
@@ -79,6 +122,9 @@ export interface ChatMessage {
   timestamp: string;
   suggestedFollowUps?: string[];
   recommendedProductIds?: string[];
+  recommendedProducts?: KatalogProduct[];
+  cta?: AiCtaPayload;
+  nextAction?: AiNextAction | null;
   suggestedAction?: {
     label: string;
     routeId: AppRouteId;
@@ -190,12 +236,31 @@ export interface CanvasContextValue {
   setSelectedKatalogProduct: (product: KatalogProduct | null) => void;
   // ChatBot State
   chatMessages: ChatMessage[];
+  chatSlots: AiChatSlots;
+  chatNextAction: AiNextAction | null;
+  chatProductContext: ChatProductContext | null;
+  setChatProductContext: (ctx: ChatProductContext | null) => void;
   isChatTyping: boolean;
   chatError: ChatErrorState | null;
   activeFollowUps: string[];
   sendChatMessage: (promptText: string) => void;
+  sendChatSelection: (
+    field: AiSelectionField,
+    value: string | number,
+    displayLabel?: string
+  ) => void;
   retryLastChatMessage: () => void;
   resetChatMessages: () => void;
+  builderPreferenceContext: AiCanvasBuilderInitialConfig | null;
+  setBuilderPreferenceContext: (
+    config: AiCanvasBuilderInitialConfig | null
+  ) => void;
+  openCanvasBuilderFromAi: (
+    config?: AiCanvasBuilderInitialConfig | null
+  ) => void;
+  openCanvasBuilderFromProduct: (product: KatalogProduct) => void;
+  openChatBotFromProduct: (product: KatalogProduct) => void;
+  hydrateCanvasFromPreset: (preset: BuilderPreset) => Promise<void>;
   // Canvas State
   canvas: Canvas | null;
   setCanvas: (canvas: Canvas | null) => void;

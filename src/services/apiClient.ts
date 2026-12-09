@@ -9,7 +9,9 @@ export class ApiClientError extends Error {
     public readonly userMessage: string,
     public readonly statusCode?: number,
     public readonly retryable: boolean = true,
-    public readonly originalError?: unknown
+    public readonly originalError?: unknown,
+    public readonly retryAfterSeconds?: number,
+    public readonly responseData?: unknown
   ) {
     super(userMessage);
     this.name = 'ApiClientError';
@@ -40,11 +42,35 @@ function extractServerMessage(rawBody: unknown): string | null {
   return null;
 }
 
+function extractResponseData(rawBody: unknown): unknown {
+  if (!rawBody || typeof rawBody !== 'object') return undefined;
+  const record = rawBody as Record<string, unknown>;
+  return 'data' in record ? record.data : undefined;
+}
+
+function parseRetryAfterSeconds(headerValue: string | null): number | undefined {
+  if (!headerValue) return undefined;
+  const trimmed = headerValue.trim();
+  if (!trimmed) return undefined;
+  const asInt = Number.parseInt(trimmed, 10);
+  if (Number.isFinite(asInt) && asInt > 0) {
+    return asInt;
+  }
+  const parsedDate = Date.parse(trimmed);
+  if (!Number.isNaN(parsedDate)) {
+    const diffSec = Math.ceil((parsedDate - Date.now()) / 1000);
+    return diffSec > 0 ? diffSec : undefined;
+  }
+  return undefined;
+}
+
 function classifyHttpStatusError(
   statusCode: number,
-  rawBody?: unknown
+  rawBody?: unknown,
+  retryAfterSeconds?: number
 ): ApiClientError {
   const serverMessage = extractServerMessage(rawBody);
+  const responseData = extractResponseData(rawBody);
 
   if (statusCode === 429) {
     return new ApiClientError(
@@ -53,7 +79,9 @@ function classifyHttpStatusError(
         'Terlalu banyak permintaan dalam waktu singkat. Tunggu sebentar lalu coba lagi.',
       statusCode,
       true,
-      rawBody
+      rawBody,
+      retryAfterSeconds,
+      responseData
     );
   }
 
@@ -64,7 +92,9 @@ function classifyHttpStatusError(
         'Layanan sedang mengalami gangguan sementara. Silakan coba beberapa saat lagi.',
       statusCode,
       true,
-      rawBody
+      rawBody,
+      retryAfterSeconds,
+      responseData
     );
   }
 
@@ -75,7 +105,9 @@ function classifyHttpStatusError(
         'Data yang dikirimkan tidak valid. Silakan periksa kembali input Anda.',
       statusCode,
       false,
-      rawBody
+      rawBody,
+      retryAfterSeconds,
+      responseData
     );
   }
 
@@ -84,7 +116,9 @@ function classifyHttpStatusError(
     serverMessage ?? 'Permintaan tidak dapat diproses saat ini.',
     statusCode,
     false,
-    rawBody
+    rawBody,
+    retryAfterSeconds,
+    responseData
   );
 }
 
@@ -175,12 +209,20 @@ async function request<T>(
     const rawText = await response.text();
     let parsedJson: unknown = null;
 
+    const retryAfterSeconds = parseRetryAfterSeconds(
+      response.headers.get('Retry-After')
+    );
+
     if (rawText.trim().length > 0) {
       try {
         parsedJson = JSON.parse(rawText);
       } catch (parseErr) {
         if (!response.ok) {
-          throw classifyHttpStatusError(response.status, rawText);
+          throw classifyHttpStatusError(
+            response.status,
+            rawText,
+            retryAfterSeconds
+          );
         }
         throw new ApiClientError(
           'PARSE_ERROR',
@@ -193,7 +235,11 @@ async function request<T>(
     }
 
     if (!response.ok) {
-      throw classifyHttpStatusError(response.status, parsedJson);
+      throw classifyHttpStatusError(
+        response.status,
+        parsedJson,
+        retryAfterSeconds
+      );
     }
 
     return unwrapResponsePayload<T>(parsedJson, response.status);

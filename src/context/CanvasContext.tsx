@@ -12,18 +12,29 @@ import { ApiClientError } from '../services/apiClient';
 import { assetService } from '../services/assetService';
 import { storeService } from '../services/storeService';
 import {
+  createEmptyAiSlots,
+  generateChatSessionId,
   INITIAL_CHAT_MESSAGES,
   INITIAL_SUGGESTED_FOLLOW_UPS,
-  requestChatBotResponse,
+  MAX_AI_MESSAGE_LENGTH,
+  sendAiChatMessage,
+  sendAiSelection,
 } from '../services/chatService';
 import type {
+  AiCanvasBuilderInitialConfig,
+  AiChatResponse,
+  AiChatSlots,
+  AiNextAction,
+  AiSelectionField,
   AppRouteId,
+  BuilderPreset,
   CanvasAssetsProgress,
   CanvasContextValue,
   CanvasLayerSummary,
   CatalogCategory,
   ChatErrorState,
   ChatMessage,
+  ChatProductContext,
   FillerAssetItem,
   FlowerAssetItem,
   KatalogProduct,
@@ -36,6 +47,7 @@ import type {
 import { useCanvasHistory } from '../hooks/useCanvasHistory';
 import { preloadCanvasAssets } from '../utils/assetPreloader';
 import { exportBrandedBouquetImage } from '../utils/canvasExporter';
+import { formatRupiah } from '../utils/formatters';
 import {
   applyObjectConstraints,
   buildLayerSummaries,
@@ -67,6 +79,65 @@ function getTimeLabel(): string {
 }
 
 const THEME_STORAGE_KEY = 'bloomcraft-theme';
+const BUILDER_CONFIG_STORAGE_KEY = 'bloomcraft-ai-builder-config';
+const CHAT_PRODUCT_CONTEXT_STORAGE_KEY = 'bloomcraft-ai-chat-product-context';
+
+function readInitialChatProductContext(): ChatProductContext | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(CHAT_PRODUCT_CONTEXT_STORAGE_KEY);
+    if (raw) {
+      return JSON.parse(raw) as ChatProductContext;
+    }
+  } catch {
+    // ignore storage parse issues
+  }
+  return null;
+}
+
+function readInitialChatProductIdFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  return params.get('productId')?.trim() || null;
+}
+
+function readInitialBuilderConfig(): AiCanvasBuilderInitialConfig | null {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const queryBaseProductId = params.get('baseProductId')?.trim() || null;
+
+  let stored: AiCanvasBuilderInitialConfig | null = null;
+  try {
+    const raw = window.sessionStorage.getItem(BUILDER_CONFIG_STORAGE_KEY);
+    if (raw) {
+      stored = JSON.parse(raw) as AiCanvasBuilderInitialConfig;
+    }
+  } catch {
+    // ignore storage parse issues
+  }
+
+  if (queryBaseProductId) {
+    return {
+      ...(stored ?? {}),
+      baseProductId: queryBaseProductId,
+    };
+  }
+
+  return stored;
+}
+
+function resolveInitialRoute(): AppRouteId {
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('baseProductId')?.trim()) {
+      return 'bloomcraft';
+    }
+    if (params.get('productId')?.trim()) {
+      return 'chatbot';
+    }
+  }
+  return DEFAULT_ROUTE_ID;
+}
 
 function resolveInitialTheme(): ThemeMode {
   if (typeof window === 'undefined') return 'light';
@@ -107,7 +178,7 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   // Navigation & Route State
-  const [activeRoute, setActiveRouteState] = useState<AppRouteId>(DEFAULT_ROUTE_ID);
+  const [activeRoute, setActiveRouteState] = useState<AppRouteId>(resolveInitialRoute);
   const [isNavDrawerOpen, setIsNavDrawerOpen] = useState<boolean>(false);
 
   // Dynamic Assets & Catalog State (loaded via assetService.ts & cached in memory)
@@ -132,15 +203,75 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [selectedKatalogProduct, setSelectedKatalogProduct] =
     useState<KatalogProduct | null>(null);
 
-  // ChatBot State (powered by src/services/chatService.ts)
+  // ChatBot State (powered by /api/v1/ai/chat & /api/v1/ai/selection)
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(
     INITIAL_CHAT_MESSAGES
   );
+  const [chatSlots, setChatSlots] = useState<AiChatSlots>(createEmptyAiSlots);
+  const [chatNextAction, setChatNextAction] = useState<AiNextAction | null>(null);
+  const [chatProductContext, setChatProductContextState] =
+    useState<ChatProductContext | null>(readInitialChatProductContext);
   const [isChatTyping, setIsChatTyping] = useState<boolean>(false);
+
+  const setChatProductContext = useCallback((ctx: ChatProductContext | null) => {
+    setChatProductContextState(ctx);
+    if (typeof window === 'undefined') return;
+    try {
+      if (ctx) {
+        window.sessionStorage.setItem(
+          CHAT_PRODUCT_CONTEXT_STORAGE_KEY,
+          JSON.stringify(ctx)
+        );
+      } else {
+        window.sessionStorage.removeItem(CHAT_PRODUCT_CONTEXT_STORAGE_KEY);
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('productId')) {
+          url.searchParams.delete('productId');
+          window.history.replaceState({}, '', url.toString());
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
   const [chatError, setChatError] = useState<ChatErrorState | null>(null);
   const [activeFollowUps, setActiveFollowUps] = useState<string[]>(
     INITIAL_SUGGESTED_FOLLOW_UPS
   );
+  const [builderPreferenceContext, setBuilderPreferenceContextState] =
+    useState<AiCanvasBuilderInitialConfig | null>(readInitialBuilderConfig);
+  const [pendingHydrateConfig, setPendingHydrateConfig] =
+    useState<AiCanvasBuilderInitialConfig | null>(readInitialBuilderConfig);
+
+  const setBuilderPreferenceContext = useCallback(
+    (config: AiCanvasBuilderInitialConfig | null) => {
+      setBuilderPreferenceContextState(config);
+      if (typeof window === 'undefined') return;
+      try {
+        if (config) {
+          window.sessionStorage.setItem(
+            BUILDER_CONFIG_STORAGE_KEY,
+            JSON.stringify(config)
+          );
+        } else {
+          window.sessionStorage.removeItem(BUILDER_CONFIG_STORAGE_KEY);
+          const url = new URL(window.location.href);
+          if (url.searchParams.has('baseProductId')) {
+            url.searchParams.delete('baseProductId');
+            window.history.replaceState({}, '', url.toString());
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+    },
+    []
+  );
+
+  const chatSessionIdRef = useRef<string>(generateChatSessionId());
+  const chatSlotsRef = useRef<AiChatSlots>(chatSlots);
+  chatSlotsRef.current = chatSlots;
+  const chatTurnCountRef = useRef<number>(0);
 
   // Canvas State
   const [canvas, setCanvas] = useState<Canvas | null>(null);
@@ -327,55 +458,141 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     reloadStoreSettings();
   }, [reloadAssets, reloadCatalog, reloadWorkshops, reloadStoreSettings]);
 
-  const executeChatRequest = useCallback(
-    async (promptText: string, historyToUse: ChatMessage[]) => {
-      setIsChatTyping(true);
-      setChatError(null);
+  const applyAiResponse = useCallback((apiRes: AiChatResponse) => {
+    setChatSlots(apiRes.slots);
+    chatSlotsRef.current = apiRes.slots;
+    setChatNextAction(apiRes.nextAction ?? null);
 
-      try {
-        const apiRes = await requestChatBotResponse(promptText, historyToUse);
-        const aiMsg: ChatMessage = {
-          id: createUid('msg-ai'),
-          sender: 'ai',
-          text: apiRes.replyText,
-          timestamp: getTimeLabel(),
-          suggestedFollowUps: apiRes.suggestedFollowUps,
-          recommendedProductIds: apiRes.recommendedProductIds,
-          suggestedAction: apiRes.suggestedAction,
+    const aiMsg: ChatMessage = {
+      id: createUid('msg-ai'),
+      sender: 'ai',
+      text: apiRes.replyText,
+      timestamp: getTimeLabel(),
+      suggestedFollowUps: apiRes.suggestedFollowUps,
+      recommendedProductIds: apiRes.recommendedProductIds,
+      recommendedProducts: apiRes.recommendedProducts,
+      cta: apiRes.cta,
+      nextAction: apiRes.nextAction ?? null,
+    };
+
+    setChatMessages((prev) => [...prev, aiMsg]);
+    setActiveFollowUps(apiRes.suggestedFollowUps ?? []);
+  }, []);
+
+  const buildChatErrorState = useCallback(
+    (
+      err: unknown,
+      failedPrompt: string,
+      failedSelection?: ChatErrorState['failedSelection']
+    ): ChatErrorState => {
+      if (err instanceof ApiClientError) {
+        const dataRecord =
+          err.responseData && typeof err.responseData === 'object'
+            ? (err.responseData as Record<string, unknown>)
+            : null;
+        const ctaRecord =
+          dataRecord?.cta && typeof dataRecord.cta === 'object'
+            ? (dataRecord.cta as Record<string, unknown>)
+            : null;
+        const waRecord =
+          ctaRecord?.whatsapp && typeof ctaRecord.whatsapp === 'object'
+            ? (ctaRecord.whatsapp as Record<string, unknown>)
+            : null;
+
+        const fallbackWhatsappUrl =
+          typeof waRecord?.prefilledUrl === 'string' &&
+          waRecord.prefilledUrl.trim()
+            ? waRecord.prefilledUrl.trim()
+            : undefined;
+        const fallbackWhatsappLabel =
+          typeof waRecord?.label === 'string' && waRecord.label.trim()
+            ? waRecord.label.trim()
+            : undefined;
+
+        return {
+          code: err.code,
+          userMessage: err.userMessage,
+          retryable: err.retryable,
+          failedPrompt,
+          statusCode: err.statusCode,
+          retryAfterSeconds: err.retryAfterSeconds,
+          fallbackWhatsappUrl,
+          fallbackWhatsappLabel,
+          failedSelection,
         };
-
-        setChatMessages((prev) => [...prev, aiMsg]);
-        if (apiRes.suggestedFollowUps && apiRes.suggestedFollowUps.length > 0) {
-          setActiveFollowUps(apiRes.suggestedFollowUps);
-        }
-      } catch (err) {
-        if (err instanceof ApiClientError) {
-          setChatError({
-            code: err.code,
-            userMessage: err.userMessage,
-            retryable: err.retryable,
-            failedPrompt: promptText,
-          });
-        } else {
-          setChatError({
-            code: 'NETWORK_OFFLINE',
-            userMessage:
-              'Koneksi internet terputus. Periksa jaringan Anda lalu coba lagi.',
-            retryable: true,
-            failedPrompt: promptText,
-          });
-        }
-      } finally {
-        setIsChatTyping(false);
       }
+
+      return {
+        code: 'NETWORK_OFFLINE',
+        userMessage:
+          'Koneksi internet terputus. Periksa jaringan Anda lalu coba lagi.',
+        retryable: true,
+        failedPrompt,
+        failedSelection,
+      };
     },
     []
   );
 
+  const executeChatRequest = useCallback(
+    async (promptText: string) => {
+      setIsChatTyping(true);
+      setChatError(null);
+
+      try {
+        const apiRes = await sendAiChatMessage({
+          message: promptText,
+          slots: chatSlotsRef.current,
+          sessionId: chatSessionIdRef.current,
+          turnCount: chatTurnCountRef.current,
+        });
+        chatTurnCountRef.current += 1;
+        applyAiResponse(apiRes);
+      } catch (err) {
+        setChatError(buildChatErrorState(err, promptText));
+      } finally {
+        setIsChatTyping(false);
+      }
+    },
+    [applyAiResponse, buildChatErrorState]
+  );
+
+  const executeSelectionRequest = useCallback(
+    async (
+      field: AiSelectionField,
+      value: string | number,
+      displayLabel: string
+    ) => {
+      setIsChatTyping(true);
+      setChatError(null);
+
+      try {
+        const apiRes = await sendAiSelection({
+          field,
+          value,
+          slots: chatSlotsRef.current,
+          sessionId: chatSessionIdRef.current,
+        });
+        applyAiResponse(apiRes);
+      } catch (err) {
+        setChatError(
+          buildChatErrorState(err, displayLabel, {
+            field,
+            value,
+            displayLabel,
+          })
+        );
+      } finally {
+        setIsChatTyping(false);
+      }
+    },
+    [applyAiResponse, buildChatErrorState]
+  );
+
   const sendChatMessage = useCallback(
     (promptText: string) => {
-      const trimmed = promptText.trim();
-      if (!trimmed) return;
+      const trimmed = promptText.trim().slice(0, MAX_AI_MESSAGE_LENGTH);
+      if (!trimmed || isChatTyping) return;
 
       const userMsg: ChatMessage = {
         id: createUid('msg-user'),
@@ -384,17 +601,39 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         timestamp: getTimeLabel(),
       };
 
-      const updatedHistory = [...chatMessagesRef.current, userMsg];
-      setChatMessages(updatedHistory);
-      void executeChatRequest(trimmed, updatedHistory);
+      setChatMessages((prev) => [...prev, userMsg]);
+      void executeChatRequest(trimmed);
     },
-    [executeChatRequest]
+    [executeChatRequest, isChatTyping]
+  );
+
+  const sendChatSelection = useCallback(
+    (field: AiSelectionField, value: string | number, displayLabel?: string) => {
+      if (isChatTyping) return;
+      const label = displayLabel?.trim() || String(value);
+
+      const userMsg: ChatMessage = {
+        id: createUid('msg-user'),
+        sender: 'user',
+        text: label,
+        timestamp: getTimeLabel(),
+      };
+
+      setChatMessages((prev) => [...prev, userMsg]);
+      void executeSelectionRequest(field, value, label);
+    },
+    [executeSelectionRequest, isChatTyping]
   );
 
   const retryLastChatMessage = useCallback(() => {
     if (!chatError || isChatTyping) return;
-    void executeChatRequest(chatError.failedPrompt, chatMessagesRef.current);
-  }, [chatError, isChatTyping, executeChatRequest]);
+    if (chatError.failedSelection) {
+      const { field, value, displayLabel } = chatError.failedSelection;
+      void executeSelectionRequest(field, value, displayLabel);
+      return;
+    }
+    void executeChatRequest(chatError.failedPrompt);
+  }, [chatError, isChatTyping, executeChatRequest, executeSelectionRequest]);
 
   const resetChatMessages = useCallback(() => {
     const customWelcome = storeSettings?.aiAssistantConfig?.welcomeMessage?.trim();
@@ -404,6 +643,14 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ? storeSettings.aiAssistantConfig.defaultSuggestedFollowUps
         : INITIAL_SUGGESTED_FOLLOW_UPS;
 
+    const emptySlots = createEmptyAiSlots();
+    chatSessionIdRef.current = generateChatSessionId();
+    chatSlotsRef.current = emptySlots;
+    chatTurnCountRef.current = 0;
+
+    setChatSlots(emptySlots);
+    setChatNextAction(null);
+    setChatProductContext(null);
     setChatMessages([
       {
         ...INITIAL_CHAT_MESSAGES[0],
@@ -415,6 +662,52 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setChatError(null);
     setIsChatTyping(false);
   }, [storeSettings]);
+
+  // Hydrate chatProductContext dari URL ?productId= jika halaman di-refresh
+  useEffect(() => {
+    const urlProductId = readInitialChatProductIdFromUrl();
+    if (!urlProductId || catalogProducts.length === 0) return;
+    if (chatProductContext?.id === urlProductId) return;
+
+    const matched = catalogProducts.find((p) => p.id === urlProductId);
+    if (matched) {
+      setChatProductContext({
+        id: matched.id,
+        name: matched.name,
+        category: matched.category,
+        price: matched.price,
+        discountPrice: matched.discountPrice,
+        occasion: matched.occasion,
+        wrappingColor: matched.wrappingColor,
+        imageUrl: matched.imageUrl,
+      });
+    }
+  }, [catalogProducts, chatProductContext, setChatProductContext]);
+
+  const openCanvasBuilderFromAi = useCallback(
+    (config?: AiCanvasBuilderInitialConfig | null) => {
+      const normalizedConfig = config ?? null;
+      setBuilderPreferenceContext(normalizedConfig);
+      if (normalizedConfig && typeof window !== 'undefined') {
+        try {
+          const url = new URL(window.location.href);
+          if (normalizedConfig.baseProductId) {
+            url.searchParams.set('baseProductId', normalizedConfig.baseProductId);
+          } else {
+            url.searchParams.delete('baseProductId');
+          }
+          window.history.replaceState({}, '', url.toString());
+        } catch {
+          // ignore history errors
+        }
+      }
+      if (normalizedConfig?.builderPreset || normalizedConfig?.baseProductId) {
+        setPendingHydrateConfig(normalizedConfig);
+      }
+      setActiveRoute('bloomcraft');
+    },
+    [setActiveRoute, setBuilderPreferenceContext]
+  );
 
   const syncItemCount = useCallback(() => {
     if (!canvas) {
@@ -624,7 +917,7 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const targetDim =
         typeof asset.defaultHeightPx === 'number' && asset.defaultHeightPx > 40
           ? asset.defaultHeightPx
-          : 155;
+          : 140;
 
       const img = await loadFabricImageSafe(asset.imageUrl);
       const randomOffsetX = Math.round((Math.random() - 0.5) * 30);
@@ -680,7 +973,7 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const targetDim =
         typeof asset.defaultHeightPx === 'number' && asset.defaultHeightPx > 40
           ? asset.defaultHeightPx
-          : 140;
+          : 120;
 
       const img = await loadFabricImageSafe(asset.imageUrl);
       const randomOffsetX = Math.round((Math.random() - 0.5) * 20);
@@ -726,6 +1019,323 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     },
     [canvas, artboardSize, syncItemCount, saveHistory]
   );
+
+  const openCanvasBuilderFromProduct = useCallback(
+    (product: KatalogProduct) => {
+      setSelectedKatalogProduct(null);
+      openCanvasBuilderFromAi({
+        baseProductId: product.id,
+        productName: product.name,
+        builderPreset: product.builderPreset ?? null,
+        occasion: product.occasion?.[0] ?? null,
+        colorPalette: product.wrappingColor || null,
+        maxBudget: product.discountPrice ?? product.price,
+      });
+    },
+    [openCanvasBuilderFromAi]
+  );
+
+  const openChatBotFromProduct = useCallback(
+    (product: KatalogProduct) => {
+      setSelectedKatalogProduct(null);
+      const effectivePrice = product.discountPrice ?? product.price;
+      const productCtx: ChatProductContext = {
+        id: product.id,
+        name: product.name,
+        category: product.category,
+        price: product.price,
+        discountPrice: product.discountPrice,
+        occasion: product.occasion,
+        wrappingColor: product.wrappingColor,
+        imageUrl: product.imageUrl,
+      };
+      setChatProductContext(productCtx);
+
+      if (typeof window !== 'undefined') {
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.set('productId', product.id);
+          window.history.replaceState({}, '', url.toString());
+        } catch {
+          // ignore history errors
+        }
+      }
+
+      // Isi slots awal yang relevan dari produk agar respons AI langsung kontekstual
+      const nextSlots: AiChatSlots = {
+        acara: product.occasion?.[0] ?? chatSlotsRef.current.acara,
+        anggaran: effectivePrice > 0 ? effectivePrice : chatSlotsRef.current.anggaran,
+        warna: chatSlotsRef.current.warna,
+      };
+      setChatSlots(nextSlots);
+      chatSlotsRef.current = nextSlots;
+
+      setActiveRoute('chatbot');
+
+      const prompt = `Halo BloomCraft AI, saya tertarik dengan buket ${product.name} (${formatRupiah(effectivePrice)}). Bisa bantu info detail atau rekomendasikan variasi serupa?`.slice(
+        0,
+        MAX_AI_MESSAGE_LENGTH
+      );
+
+      if (!isChatTyping) {
+        const userMsg: ChatMessage = {
+          id: createUid('msg-user'),
+          sender: 'user',
+          text: prompt,
+          timestamp: getTimeLabel(),
+        };
+        setChatMessages((prev) => [...prev, userMsg]);
+        void executeChatRequest(prompt);
+      }
+    },
+    [setChatProductContext, setActiveRoute, isChatTyping, executeChatRequest]
+  );
+
+  // Hydrate entire 2D Bouquet Builder canvas from a BuilderPreset (from AI CTA or Catalog Product)
+  const hydrateCanvasFromPreset = useCallback(
+    async (preset: BuilderPreset) => {
+      if (!canvas) return;
+
+      isBatchUpdatingRef.current = true;
+      try {
+        // 1. Bersihkan seluruh objek non-artboard pada kanvas
+        const existingObjects = canvas
+          .getObjects()
+          .filter((obj) => !getObjectMeta(obj).isArtboard);
+        existingObjects.forEach((obj) => canvas.remove(obj));
+
+        // 2. Pasang wrapping sesuai preset.wrappingId (jika ditemukan)
+        if (preset.wrappingId) {
+          const matchedWrap = wrappings.find((w) => w.id === preset.wrappingId);
+          if (matchedWrap) {
+            try {
+              const [backImg, frontImg] = await Promise.all([
+                loadFabricImageSafe(matchedWrap.backImageUrl),
+                loadFabricImageSafe(matchedWrap.frontImageUrl),
+              ]);
+              const defaultWrapDim =
+                typeof matchedWrap.defaultHeightPx === 'number' &&
+                matchedWrap.defaultHeightPx > 80
+                  ? matchedWrap.defaultHeightPx
+                  : 360;
+              const sharedScale = computeNormalizedScale(frontImg, defaultWrapDim);
+              const groupId = createUid(`preset-wrap-${matchedWrap.id}`);
+              const resolvedFrontOpacity = resolveFrontLayerOpacity(
+                matchedWrap.frontLayerOpacity
+              );
+
+              const commonTransform = {
+                left: artboardSize.width / 2,
+                top: artboardSize.height / 2 + 25,
+                originX: 'center' as const,
+                originY: 'center' as const,
+                scaleX: sharedScale,
+                scaleY: sharedScale,
+                angle: 0,
+              };
+
+              backImg.set({ ...commonTransform, opacity: 1 });
+              Object.assign(backImg, {
+                id: `${groupId}-back`,
+                layerId: groupId,
+                name: `Wrapping ${matchedWrap.name}`,
+                assetName: matchedWrap.name,
+                assetId: matchedWrap.id,
+                wrappingId: matchedWrap.id,
+                wrappingName: matchedWrap.name,
+                frontLayerOpacity: resolvedFrontOpacity,
+                basePrice: matchedWrap.basePrice,
+                assetCategory: 'wrapping',
+                category: 'wrapping',
+                layerRole: 'wrapping-back',
+                wrappingRole: 'wrapping-back',
+                wrappingGroupId: groupId,
+                isLocked: false,
+                targetMaxDimension: defaultWrapDim,
+              });
+
+              frontImg.set({
+                ...commonTransform,
+                opacity: resolvedFrontOpacity,
+              });
+              Object.assign(frontImg, {
+                id: `${groupId}-front`,
+                layerId: groupId,
+                name: `Wrapping ${matchedWrap.name}`,
+                assetName: matchedWrap.name,
+                assetId: matchedWrap.id,
+                wrappingId: matchedWrap.id,
+                wrappingName: matchedWrap.name,
+                frontLayerOpacity: resolvedFrontOpacity,
+                basePrice: matchedWrap.basePrice,
+                assetCategory: 'wrapping',
+                category: 'wrapping',
+                layerRole: 'wrapping-front',
+                wrappingRole: 'wrapping-front',
+                wrappingGroupId: groupId,
+                isLocked: false,
+                targetMaxDimension: defaultWrapDim,
+              });
+
+              applyObjectConstraints(backImg);
+              applyObjectConstraints(frontImg);
+              canvas.add(backImg, frontImg);
+              syncWrappingPartner(canvas, frontImg);
+            } catch (wrapErr) {
+              console.warn(
+                `[CanvasContext] Gagal memuat wrapping preset "${preset.wrappingId}":`,
+                wrapErr
+              );
+            }
+          }
+        }
+
+        // 3. Urutkan items berdasarkan zIndex (ascending) lalu muat masing-masing aset dengan aman
+        const sortedItems = [...preset.items]
+          .map((item, idx) => ({ item, idx }))
+          .sort((a, b) => {
+            const za = typeof a.item.zIndex === 'number' ? a.item.zIndex : a.idx;
+            const zb = typeof b.item.zIndex === 'number' ? b.item.zIndex : b.idx;
+            return za - zb;
+          })
+          .map((entry) => entry.item);
+
+        for (const item of sortedItems) {
+          const matchedAsset =
+            item.type === 'flower'
+              ? flowers.find((f) => f.id === item.assetId)
+              : item.type === 'filler'
+                ? fillers.find((f) => f.id === item.assetId)
+                : others.find((o) => o.id === item.assetId);
+
+          if (!matchedAsset) {
+            // Lewati dengan aman jika aset sudah dihapus/dinonaktifkan admin
+            continue;
+          }
+
+          try {
+            const img = await loadFabricImageSafe(matchedAsset.imageUrl);
+            const fallbackDim =
+              item.type === 'flower'
+                ? 150
+                : item.type === 'filler'
+                  ? 140
+                  : 120;
+            const targetDim =
+              typeof matchedAsset.defaultHeightPx === 'number' &&
+              matchedAsset.defaultHeightPx > 40
+                ? matchedAsset.defaultHeightPx
+                : fallbackDim;
+
+            const scaleMultiplier =
+              typeof item.scale === 'number' &&
+              Number.isFinite(item.scale) &&
+              item.scale > 0
+                ? item.scale
+                : 1;
+            const computedScale = Number(
+              (computeNormalizedScale(img, targetDim) * scaleMultiplier).toFixed(4)
+            );
+
+            img.set({
+              left: item.x,
+              top: item.y,
+              originX: 'center',
+              originY: 'center',
+              angle: typeof item.rotation === 'number' ? item.rotation : 0,
+              scaleX: computedScale,
+              scaleY: computedScale,
+            });
+
+            const uid = createUid(`preset-${item.type}-${matchedAsset.id}`);
+            const assetCategory: CatalogCategory =
+              item.type === 'flower'
+                ? 'bunga'
+                : item.type === 'filler'
+                  ? 'fillers'
+                  : 'others';
+
+            Object.assign(img, {
+              id: uid,
+              layerId: uid,
+              name: matchedAsset.name,
+              assetName: matchedAsset.name,
+              fileName: matchedAsset.fileName,
+              assetId: matchedAsset.id,
+              unitPrice: matchedAsset.unitPrice,
+              assetCategory,
+              category: assetCategory,
+              layerRole: item.type,
+              isLocked: false,
+              targetMaxDimension: targetDim,
+              lockedScale: item.type === 'other' ? undefined : computedScale,
+            });
+
+            applyObjectConstraints(img);
+            canvas.add(img);
+          } catch (itemErr) {
+            console.warn(
+              `[CanvasContext] Gagal memuat item preset "${item.assetId}":`,
+              itemErr
+            );
+          }
+        }
+
+        enforceLayerOrder(canvas);
+        canvas.discardActiveObject();
+        canvas.requestRenderAll();
+        fitToScreenRef.current();
+      } finally {
+        isBatchUpdatingRef.current = false;
+      }
+
+      syncItemCount();
+      saveHistory();
+    },
+    [
+      canvas,
+      wrappings,
+      flowers,
+      fillers,
+      others,
+      artboardSize,
+      syncItemCount,
+      saveHistory,
+    ]
+  );
+
+  // Otomatis hydrate kanvas ketika pendingHydrateConfig ada dan aset kanvas sudah siap
+  useEffect(() => {
+    if (!pendingHydrateConfig || !canvas || !isCanvasAssetsReady) return;
+
+    const directPreset = pendingHydrateConfig.builderPreset ?? null;
+    if (directPreset) {
+      setPendingHydrateConfig(null);
+      void hydrateCanvasFromPreset(directPreset);
+      return;
+    }
+
+    if (pendingHydrateConfig.baseProductId) {
+      if (isCatalogLoading) return;
+      const matchedProduct = catalogProducts.find(
+        (p) => p.id === pendingHydrateConfig.baseProductId
+      );
+      setPendingHydrateConfig(null);
+      if (matchedProduct?.builderPreset) {
+        void hydrateCanvasFromPreset(matchedProduct.builderPreset);
+      }
+      return;
+    }
+
+    setPendingHydrateConfig(null);
+  }, [
+    pendingHydrateConfig,
+    canvas,
+    isCanvasAssetsReady,
+    isCatalogLoading,
+    catalogProducts,
+    hydrateCanvasFromPreset,
+  ]);
 
   // Add or Replace Linked Wrapping Pair (Belakang.png at bottom, Depan.png at top, 100% synced)
   const addOrReplaceWrapping = useCallback(
@@ -1210,12 +1820,23 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         selectedKatalogProduct,
         setSelectedKatalogProduct,
         chatMessages,
+        chatSlots,
+        chatNextAction,
+        chatProductContext,
+        setChatProductContext,
         isChatTyping,
         chatError,
         activeFollowUps,
         sendChatMessage,
+        sendChatSelection,
         retryLastChatMessage,
         resetChatMessages,
+        builderPreferenceContext,
+        setBuilderPreferenceContext,
+        openCanvasBuilderFromAi,
+        openCanvasBuilderFromProduct,
+        openChatBotFromProduct,
+        hydrateCanvasFromPreset,
         canvas,
         setCanvas,
         artboardRef,

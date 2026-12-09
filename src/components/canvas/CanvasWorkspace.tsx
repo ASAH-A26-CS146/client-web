@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Canvas, Point, Rect, Shadow } from 'fabric';
-import { Loader2, Maximize2, Minus, Plus, RotateCcw } from 'lucide-react';
+import { Loader2, Maximize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { useCanvasContext } from '../../context/CanvasContext';
+import { formatRupiah } from '../../utils/formatters';
 import { useResponsiveCanvas } from '../../hooks/useResponsiveCanvas';
 import {
   applyObjectConstraints,
@@ -37,6 +38,8 @@ export const CanvasWorkspace: React.FC = () => {
     syncZoomState,
     setFitToScreenFn,
     saveHistory,
+    builderPreferenceContext,
+    setBuilderPreferenceContext,
   } = useCanvasContext();
 
   const saveHistoryRef = useRef(saveHistory);
@@ -115,6 +118,15 @@ export const CanvasWorkspace: React.FC = () => {
 
   // Load initial bouquet arrangement once Full Asset Preloading Gate completes (isCanvasAssetsReady === true)
   useEffect(() => {
+    // Jika ada builderPreset / baseProductId dari AI Chatbot, lewati starter bouquet agar preset AI tidak tertimpa
+    if (
+      builderPreferenceContext?.builderPreset ||
+      builderPreferenceContext?.baseProductId
+    ) {
+      hasLoadedStarterRef.current = true;
+      return;
+    }
+
     if (
       !canvas ||
       !isCanvasAssetsReady ||
@@ -581,14 +593,46 @@ export const CanvasWorkspace: React.FC = () => {
         isPanningMode ? 'cursor-grab' : ''
       }`}
     >
-      {/* Catatan kecil di pojok kiri atas meja kerja */}
-      <div className="pointer-events-none hidden sm:flex items-center gap-2 absolute top-3 left-3 z-10 -rotate-1 rounded-[12px] border border-[#cbbba7] bg-[#fcf9f4] px-3 py-1 text-xs text-[#26221e] shadow-[2px_3px_0px_#dfd4c3]">
-        <span className="h-2 w-2 rounded-full bg-[#c98b93]" />
-        <span className="font-display font-semibold">Meja Rangkai</span>
-        <span className="font-hand text-base text-[#5e735c] leading-none">
-          contoh buket siap disesuaikan
-        </span>
-      </div>
+      {/* Catatan kecil di pojok kiri atas meja kerja (menampilkan konteks AI jika diarahkan dari ChatBot) */}
+      {builderPreferenceContext ? (
+        <div className="flex items-center gap-2 absolute top-2.5 left-2.5 sm:top-3 sm:left-3 z-20 max-w-[calc(100%-8.5rem)] rounded-[12px] border border-[#c98b93] bg-[#fcf9f4] px-3 py-1.5 text-xs text-[#26221e] shadow-[2px_3px_0px_#dfd4c3]">
+          <span className="h-2 w-2 rounded-full bg-[#5e735c] shrink-0" />
+          <span className="truncate">
+            {[
+              builderPreferenceContext.productName
+                ? `Referensi: ${builderPreferenceContext.productName}`
+                : null,
+              builderPreferenceContext.occasion
+                ? `Acara: ${builderPreferenceContext.occasion}`
+                : null,
+              builderPreferenceContext.colorPalette
+                ? `Warna: ${builderPreferenceContext.colorPalette}`
+                : null,
+              typeof builderPreferenceContext.maxBudget === 'number'
+                ? `Budget: ${formatRupiah(builderPreferenceContext.maxBudget)}`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' | ') || 'Referensi dari Bloom AI'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setBuilderPreferenceContext(null)}
+            aria-label="Tutup catatan preferensi AI"
+            className="text-[#5c5349] hover:text-[#26221e] shrink-0 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ) : (
+        <div className="pointer-events-none hidden sm:flex items-center gap-2 absolute top-3 left-3 z-10 -rotate-1 rounded-[12px] border border-[#cbbba7] bg-[#fcf9f4] px-3 py-1 text-xs text-[#26221e] shadow-[2px_3px_0px_#dfd4c3]">
+          <span className="h-2 w-2 rounded-full bg-[#c98b93]" />
+          <span className="font-display font-semibold">Meja Rangkai</span>
+          <span className="font-hand text-base text-[#5e735c] leading-none">
+            contoh buket siap disesuaikan
+          </span>
+        </div>
+      )}
 
       {/* Fabric.js Canvas Element (JANGAN pernah diberi pointer-events-none agar upper-canvas tidak ikut terkunci) */}
       <canvas ref={canvasElRef} className="block w-full h-full touch-none" />
