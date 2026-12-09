@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Flower2, MessageCircle, Send } from 'lucide-react';
+import { Flower2, MessageCircle, MessageSquare, Send } from 'lucide-react';
 import { useCanvasContext } from '../../context/CanvasContext';
 import type { KatalogProduct } from '../../types/canvas.types';
 import {
@@ -35,7 +35,11 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   product,
   onClose,
 }) => {
-  const { storeSettings } = useCanvasContext();
+  const {
+    storeSettings,
+    openCanvasBuilderFromProduct,
+    openChatBotFromProduct,
+  } = useCanvasContext();
   const [customerName, setCustomerName] = useState<string>('');
   const [greetingNote, setGreetingNote] = useState<string>('');
   const [selectedColor, setSelectedColor] = useState<string>('');
@@ -205,6 +209,29 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         </div>
                       ))}
                     </div>
+                  </div>
+
+                  {/* 2 Tombol CTA Kontekstual Produk (2D Builder & BloomCraft AI) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => openCanvasBuilderFromProduct(product)}
+                      className="h-10 px-3 rounded-xl border-[#3f523e] bg-[#f7f1e7] hover:bg-[#5e735c] text-[#3f523e] hover:text-[#fcf9f4] text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      <Flower2 className="w-4 h-4 shrink-0" />
+                      <span>Kustomisasi di 2D Builder</span>
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => openChatBotFromProduct(product)}
+                      className="h-10 px-3 rounded-xl border-[#c98b93] bg-[#dfb3b8]/35 hover:bg-[#dfb3b8]/65 text-[#26221e] text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      <MessageSquare className="w-4 h-4 text-[#6e3f46] shrink-0" />
+                      <span>Tanya BloomCraft AI</span>
+                    </Button>
                   </div>
                 </div>
               </div>

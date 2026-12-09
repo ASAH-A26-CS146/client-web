@@ -1,5 +1,7 @@
 import { env } from '../config/env';
 import type {
+  BuilderPreset,
+  BuilderPresetItem,
   FillerAssetItem,
   FlowerAssetItem,
   KatalogProduct,
@@ -58,7 +60,7 @@ async function fetchLiveResourceWithFallback<T>(
 
 function validateSimpleAssetArray<
   T extends FlowerAssetItem | FillerAssetItem | OtherAssetItem,
->(rawData: unknown): T[] {
+>(rawData: unknown, defaultHeight = 150): T[] {
   if (!Array.isArray(rawData)) {
     throw new ApiClientError(
       'PARSE_ERROR',
@@ -92,21 +94,21 @@ function validateSimpleAssetArray<
       defaultHeightPx:
         typeof item.defaultHeightPx === 'number' && item.defaultHeightPx > 40
           ? item.defaultHeightPx
-          : 150,
+          : defaultHeight,
       isActive: true,
     }));
 }
 
 function validateFlowersArray(rawData: unknown): FlowerAssetItem[] {
-  return validateSimpleAssetArray<FlowerAssetItem>(rawData);
+  return validateSimpleAssetArray<FlowerAssetItem>(rawData, 150);
 }
 
 function validateFillersArray(rawData: unknown): FillerAssetItem[] {
-  return validateSimpleAssetArray<FillerAssetItem>(rawData);
+  return validateSimpleAssetArray<FillerAssetItem>(rawData, 140);
 }
 
 function validateOthersArray(rawData: unknown): OtherAssetItem[] {
-  return validateSimpleAssetArray<OtherAssetItem>(rawData);
+  return validateSimpleAssetArray<OtherAssetItem>(rawData, 120);
 }
 
 function validateWrappingsArray(rawData: unknown): WrappingAssetItem[] {
@@ -147,6 +149,64 @@ function validateWrappingsArray(rawData: unknown): WrappingAssetItem[] {
     }));
 }
 
+/**
+ * Menormalisasi struktur `builderPreset` dari respons katalog maupun CTA AI.
+ */
+export function normalizeBuilderPreset(raw: unknown): BuilderPreset | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const record = raw as Record<string, unknown>;
+  const rawItems = Array.isArray(record.items) ? record.items : [];
+
+  const validTypes = new Set(['flower', 'filler', 'other']);
+  const items: BuilderPresetItem[] = rawItems
+    .filter((entry): entry is Record<string, unknown> => {
+      if (!entry || typeof entry !== 'object') return false;
+      const item = entry as Record<string, unknown>;
+      return (
+        typeof item.type === 'string' &&
+        validTypes.has(item.type) &&
+        typeof item.assetId === 'string' &&
+        item.assetId.trim().length > 0 &&
+        typeof item.x === 'number' &&
+        Number.isFinite(item.x) &&
+        typeof item.y === 'number' &&
+        Number.isFinite(item.y)
+      );
+    })
+    .map((item) => ({
+      type: item.type as BuilderPresetItem['type'],
+      assetId: (item.assetId as string).trim(),
+      x: item.x as number,
+      y: item.y as number,
+      scale:
+        typeof item.scale === 'number' &&
+        Number.isFinite(item.scale) &&
+        item.scale > 0
+          ? item.scale
+          : 1,
+      rotation:
+        typeof item.rotation === 'number' && Number.isFinite(item.rotation)
+          ? item.rotation
+          : 0,
+      zIndex:
+        typeof item.zIndex === 'number' && Number.isFinite(item.zIndex)
+          ? item.zIndex
+          : undefined,
+    }));
+
+  const wrappingId =
+    typeof record.wrappingId === 'string' && record.wrappingId.trim().length > 0
+      ? record.wrappingId.trim()
+      : null;
+
+  if (!wrappingId && items.length === 0) return null;
+
+  return {
+    wrappingId,
+    items,
+  };
+}
+
 function validateCatalogArray(rawData: unknown): KatalogProduct[] {
   if (!Array.isArray(rawData)) {
     throw new ApiClientError(
@@ -175,6 +235,7 @@ function validateCatalogArray(rawData: unknown): KatalogProduct[] {
       flowersIncluded: Array.isArray(item.flowersIncluded)
         ? item.flowersIncluded
         : [],
+      builderPreset: normalizeBuilderPreset(item.builderPreset),
     }));
 }
 

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowUpRight,
+  Eye,
   Flower2,
   MessageSquare,
   RotateCcw,
@@ -15,16 +16,6 @@ import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { Input } from '../ui/input';
 import { Skeleton } from '../ui/skeleton';
-
-const OCCASION_TABS = [
-  'Semua',
-  'Romantis',
-  'Wisuda',
-  'Ulang Tahun',
-  'Anniversary',
-  'Hadiah',
-  'Custom',
-] as const;
 
 const POLAROID_TILTS = [
   '-rotate-1',
@@ -109,11 +100,24 @@ export const KatalogView: React.FC = () => {
     reloadCatalog,
     setActiveRoute,
     setSelectedKatalogProduct,
+    openCanvasBuilderFromProduct,
   } = useCanvasContext();
 
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [selectedOccasion, setSelectedOccasion] = useState<string>('Semua');
+  const [selectedCategory, setSelectedCategory] = useState<string>('Semua');
   const [failedImageIds, setFailedImageIds] = useState<Record<string, boolean>>({});
+
+  // Bangun daftar filter kategori secara dinamis dari respons GET /api/v1/catalog (tanpa hardcode)
+  const categoryTabs = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const prod of catalogProducts) {
+      const cat = prod.category?.trim();
+      if (cat && !seen.has(cat.toLowerCase())) {
+        seen.set(cat.toLowerCase(), cat);
+      }
+    }
+    return ['Semua', ...Array.from(seen.values())];
+  }, [catalogProducts]);
 
   const handleImageError = (productId: string) => {
     setFailedImageIds((prev) => ({ ...prev, [productId]: true }));
@@ -121,14 +125,14 @@ export const KatalogView: React.FC = () => {
 
   const filteredProducts = useMemo(() => {
     return catalogProducts.filter((prod: KatalogProduct) => {
-      const target = selectedOccasion.toLowerCase();
-      const matchesOccasion =
-        selectedOccasion === 'Semua' ||
+      const target = selectedCategory.toLowerCase();
+      const matchesCategory =
+        selectedCategory === 'Semua' ||
+        prod.category?.toLowerCase() === target ||
         prod.occasion?.some((o) => o.toLowerCase().includes(target)) ||
-        prod.tags?.some((t) => t.toLowerCase().includes(target)) ||
-        prod.category?.toLowerCase().includes(target);
+        prod.tags?.some((t) => t.toLowerCase().includes(target));
 
-      if (!matchesOccasion) return false;
+      if (!matchesCategory) return false;
 
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
@@ -139,7 +143,7 @@ export const KatalogView: React.FC = () => {
         prod.flowersIncluded?.some((f) => f.name.toLowerCase().includes(q))
       );
     });
-  }, [catalogProducts, searchQuery, selectedOccasion]);
+  }, [catalogProducts, searchQuery, selectedCategory]);
 
   const splitIndex = Math.min(5, filteredProducts.length);
   const firstBatch = filteredProducts.slice(0, splitIndex);
@@ -193,7 +197,7 @@ export const KatalogView: React.FC = () => {
           )}
 
           <span className="absolute top-1.5 left-1.5 rounded bg-[#fcf9f4]/95 border border-[#dfd5c7] px-1.5 py-0.5 text-[9px] font-medium text-[#5c5349]">
-            {product.occasion?.[0] || product.category || 'Koleksi'}
+            {product.category || product.occasion?.[0] || 'Koleksi'}
           </span>
         </div>
 
@@ -214,7 +218,7 @@ export const KatalogView: React.FC = () => {
             </h3>
           </div>
 
-          <div className="pt-1 border-t border-dashed border-[#e3d9ca] flex items-baseline justify-between gap-1">
+          <div className="pt-1 border-t border-dashed border-[#e3d9ca] space-y-1.5">
             <div className="flex items-baseline gap-1.5 tabular-nums">
               <span className="text-xs sm:text-[13px] font-semibold text-[#3f523e]">
                 {formatRupiah(finalPrice)}
@@ -226,9 +230,31 @@ export const KatalogView: React.FC = () => {
               )}
             </div>
 
-            <span className="text-[10px] font-medium text-[#8c5a60]">
-              Detail →
-            </span>
+            {/* 2 Tombol CTA Kontekstual per Produk: 2D Builder & Lihat Detail */}
+            <div
+              className="grid grid-cols-2 gap-1"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => openCanvasBuilderFromProduct(product)}
+                title="Kustomisasi di 2D Builder"
+                className="h-7 px-1.5 rounded-md border border-[#3f523e] bg-[#5e735c] hover:bg-[#4e614c] text-[#fcf9f4] text-[10px] font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer truncate"
+              >
+                <Flower2 className="w-3 h-3 shrink-0" />
+                <span className="truncate">2D Builder</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedKatalogProduct(product)}
+                title="Lihat detail produk"
+                className="h-7 px-1.5 rounded-md border border-[#cbbba7] bg-[#f7f1e7] hover:bg-[#efe6d8] hover:border-[#c98b93] text-[#26221e] text-[10px] font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer truncate"
+              >
+                <Eye className="w-3 h-3 text-[#5e735c] shrink-0" />
+                <span className="truncate">Lihat Detail</span>
+              </button>
+            </div>
           </div>
         </div>
       </article>
@@ -311,29 +337,29 @@ export const KatalogView: React.FC = () => {
             </Button>
           </div>
 
-          {/* Tab Momen Bergaya Label Kertas / Stiker */}
+          {/* Tab Kategori Dinamis dari GET /api/v1/catalog */}
           <div
             role="tablist"
-            aria-label="Filter momen buket"
+            aria-label="Filter kategori buket"
             className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1"
           >
-            {OCCASION_TABS.map((occasion, idx) => {
-              const isActive = selectedOccasion === occasion;
+            {categoryTabs.map((category, idx) => {
+              const isActive = selectedCategory === category;
               const stickerTilt = idx % 2 === 0 ? '-rotate-1' : 'rotate-1';
               return (
                 <button
-                  key={occasion}
+                  key={category}
                   type="button"
                   role="tab"
                   aria-selected={isActive}
-                  onClick={() => setSelectedOccasion(occasion)}
+                  onClick={() => setSelectedCategory(category)}
                   className={`relative px-3 py-1 rounded-sm border text-xs font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${stickerTilt} ${
                     isActive
                       ? 'border-[#3f523e] bg-[#5e735c] text-[#fcf9f4] shadow-[2px_3px_0px_#c98b93] rotate-0'
                       : 'border-[#d6cab9] bg-[#fcf9f4] text-[#5c5349] shadow-[1px_2px_0px_#e4d9c8] hover:border-[#c98b93] hover:text-[#26221e]'
                   }`}
                 >
-                  {occasion}
+                  {category}
                 </button>
               );
             })}
@@ -406,7 +432,7 @@ export const KatalogView: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setSearchQuery('');
-                  setSelectedOccasion('Semua');
+                  setSelectedCategory('Semua');
                 }}
                 className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#5e735c] hover:bg-[#4e614c] px-4 py-2 text-xs sm:text-sm font-medium text-[#fcf9f4] transition-colors cursor-pointer"
               >
