@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Canvas, Point, Rect, Shadow } from 'fabric';
 import { Loader2, Maximize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { useCanvasContext } from '../../context/CanvasContext';
@@ -13,8 +13,6 @@ import {
   syncWrappingPartner,
 } from '../../utils/canvasLayerManager';
 import { QuickActionBar } from '../layout/QuickActionBar';
-
-const ARTBOARD_SAFE_MARGIN = 28;
 
 export const CanvasWorkspace: React.FC = () => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -50,36 +48,6 @@ export const CanvasWorkspace: React.FC = () => {
   const fitToScreenRef = useRef<(() => void) | null>(null);
 
   const [isPanningMode, setIsPanningMode] = useState(false);
-
-  // Pusatkan & sesuaikan artboard dengan ruang napas aman agar bayangan & sisi atas/kiri tidak terpotong
-  const centerArtboardWithMargin = useCallback(
-    (targetCanvas: Canvas, containerEl: HTMLDivElement) => {
-      const vw = containerEl.clientWidth || 800;
-      const vh = containerEl.clientHeight || 600;
-      const bw = artboardSize.width || 520;
-      const bh = artboardSize.height || 580;
-
-      const availW = Math.max(160, vw - ARTBOARD_SAFE_MARGIN * 2);
-      const availH = Math.max(160, vh - ARTBOARD_SAFE_MARGIN * 2 - 24);
-      const fitScale = Math.min(availW / bw, availH / bh, 1);
-      const clampedScale = Math.min(Math.max(fitScale, 0.15), 3.0);
-
-      const offsetX = (vw - bw * clampedScale) / 2;
-      const offsetY = (vh - bh * clampedScale) / 2 + 8;
-
-      targetCanvas.setViewportTransform([
-        clampedScale,
-        0,
-        0,
-        clampedScale,
-        offsetX,
-        offsetY,
-      ]);
-      targetCanvas.requestRenderAll();
-      syncZoomState(Math.round(clampedScale * 100));
-    },
-    [artboardSize.width, artboardSize.height, syncZoomState]
-  );
 
   // Initialize Fabric.js Canvas once on mount with React 18 Strict Mode safe cleanup
   useEffect(() => {
@@ -135,7 +103,7 @@ export const CanvasWorkspace: React.FC = () => {
     });
 
     fabricCanvas.add(artboard);
-    centerArtboardWithMargin(fabricCanvas, containerEl);
+    fabricCanvas.requestRenderAll();
 
     setArtboardRef(artboard);
     setCanvas(fabricCanvas);
@@ -146,13 +114,7 @@ export const CanvasWorkspace: React.FC = () => {
       setArtboardRef(null);
       void fabricCanvas.dispose();
     };
-  }, [
-    setCanvas,
-    setArtboardRef,
-    artboardSize.width,
-    artboardSize.height,
-    centerArtboardWithMargin,
-  ]);
+  }, [setCanvas, setArtboardRef, artboardSize.width, artboardSize.height]);
 
   // Load initial bouquet arrangement once Full Asset Preloading Gate completes (isCanvasAssetsReady === true)
   useEffect(() => {
