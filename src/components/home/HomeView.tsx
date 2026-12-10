@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useCanvasContext } from '../../context/CanvasContext';
 import type { AppRouteId } from '../../types/canvas.types';
+import { HomeFeatureGuide } from './HomeFeatureGuide';
 
 interface StudioStation {
   routeId: AppRouteId;
@@ -558,6 +559,8 @@ export const HomeView: React.FC = () => {
             })}
           </div>
         </section>
+
+        <HomeFeatureGuide />
 
         {/* Catatan Studio (Alamat & Jam Operasional dari storeSettings backend) */}
         {(studioAddress || operationalHours) && (
