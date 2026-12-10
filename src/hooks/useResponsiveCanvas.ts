@@ -31,11 +31,13 @@ export function useResponsiveCanvas({
       height: containerHeight,
     });
 
-    const isCompactScreen = window.innerWidth < 768 || window.innerHeight < 600;
-    const padding = isCompactScreen ? 18 : 36;
+    const isMobile = window.innerWidth < 768;
+    const isCompactScreen = isMobile || window.innerHeight < 600;
+    const paddingX = isMobile ? 4 : isCompactScreen ? 14 : 36;
+    const paddingY = isMobile ? 2 : isCompactScreen ? 12 : 36;
 
-    const availableWidth = Math.max(containerWidth - padding * 2, 120);
-    const availableHeight = Math.max(containerHeight - padding * 2, 120);
+    const availableWidth = Math.max(containerWidth - paddingX * 2, 120);
+    const availableHeight = Math.max(containerHeight - paddingY * 2, 120);
 
     const scaleX = availableWidth / artboardWidth;
     const scaleY = availableHeight / artboardHeight;
