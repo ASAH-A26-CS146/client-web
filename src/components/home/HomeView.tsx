@@ -1,28 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import {
-  ArrowUpRight,
-  Calendar,
-  Clock,
-  Flower2,
-  MapPin,
-  MessageSquare,
-  ShoppingBag,
-} from 'lucide-react';
+import { ArrowUpRight, Flower2, ShoppingBag } from 'lucide-react';
 import { useCanvasContext } from '../../context/CanvasContext';
-import type { AppRouteId } from '../../types/canvas.types';
-import { HomeFeatureGuide } from './HomeFeatureGuide';
-
-interface StudioStation {
-  routeId: AppRouteId;
-  tagNumber: string;
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  handNote: string;
-  description: string;
-  ctaLabel: string;
-  spanClass: string;
-  accentBg: string;
-}
+import { BrandGalleryShowcase } from './BrandGalleryShowcase';
+import { StudioStationsGrid } from './StudioStationsGrid';
+import { StudioSocialFooter } from './StudioSocialFooter';
 
 interface HeroHeadlineItem {
   prefix: string;
@@ -49,57 +30,6 @@ const HERO_HEADLINES: HeroHeadlineItem[] = [
     highlight: 'satu cerita',
     suffix: '',
     accentStyle: 'blush',
-  },
-];
-
-const STUDIO_STATIONS: StudioStation[] = [
-  {
-    routeId: 'bloomcraft',
-    tagNumber: 'Meja 01 — Rangkai Sendiri',
-    icon: Flower2,
-    title: '2D Custom Bouquet Builder',
-    handNote: 'pilih tangkai, warna wrapping & pita!',
-    description:
-      'Padukan sendiri tangkai bunga, pilihan kertas wrapping, dan aksesori dengan estimasi harga langsung sebelum dikirim ke WhatsApp.',
-    ctaLabel: 'Mulai merangkai',
-    spanClass: 'md:col-span-7',
-    accentBg: 'bg-[#fcf9f4]',
-  },
-  {
-    routeId: 'katalog',
-    tagNumber: 'Meja 02 — Koleksi Siap Kirim',
-    icon: ShoppingBag,
-    title: 'Katalog Buket Kembang Berseri',
-    handNote: 'awet selamanya, tidak pernah layu',
-    description:
-      'Rangkaian bunga siap pesan untuk wisuda, sidang skripsi, ulang tahun, atau hadiah kejutan.',
-    ctaLabel: 'Lihat koleksi',
-    spanClass: 'md:col-span-5',
-    accentBg: 'bg-[#f4ece0]/85',
-  },
-  {
-    routeId: 'chatbot',
-    tagNumber: 'Meja 03 — Konsultasi Cepat',
-    icon: MessageSquare,
-    title: 'Rekomendasi Acara & Anggaran',
-    handNote: 'dibantu asisten pintar studio',
-    description:
-      'Bingung menentukan jumlah tangkai atau palet warna? Ceritakan momen dan budgetmu untuk saran buket yang pas.',
-    ctaLabel: 'Tanya rekomendasi',
-    spanClass: 'md:col-span-5',
-    accentBg: 'bg-[#f4ece0]/85',
-  },
-  {
-    routeId: 'workshop',
-    tagNumber: 'Meja 04 — Kelas Kriya',
-    icon: Calendar,
-    title: 'Workshop Melilit Bunga Kawat',
-    handNote: 'alat & kawat bulu disediakan',
-    description:
-      'Belajar membentuk kelopak, melilit tangkai, dan membungkus buket buatan tanganmu sendiri bersama tim Kembang Berseri.',
-    ctaLabel: 'Cek jadwal kelas',
-    spanClass: 'md:col-span-7',
-    accentBg: 'bg-[#fcf9f4]',
   },
 ];
 
@@ -245,10 +175,7 @@ const FuzzyWireBouquetIllustration: React.FC = () => (
 );
 
 export const HomeView: React.FC = () => {
-  const { setActiveRoute, storeSettings } = useCanvasContext();
-
-  const studioAddress = storeSettings?.storeProfile.studioAddress?.trim();
-  const operationalHours = storeSettings?.storeProfile.operationalHours?.trim();
+  const { setActiveRoute } = useCanvasContext();
 
   // Animasi typewriter berganti kalimat lembut
   const [headlineIndex, setHeadlineIndex] = useState(0);
@@ -463,11 +390,11 @@ export const HomeView: React.FC = () => {
               </h1>
 
               <p className="text-xs sm:text-sm lg:text-base leading-relaxed text-[#5c5349] max-w-xl">
-              Untuk rasa yang ingin dirayakan, lewat bunga yang{" "}
-              <span className="bg-gradient-to-t from-[#f6d5dc] from-50% to-transparent to-50% px-0.5">
-              terus berseri.
-              </span>
-              Pesan sekarang.
+                Untuk rasa yang ingin dirayakan, lewat bunga yang{' '}
+                <span className="bg-gradient-to-t from-[#f6d5dc] from-50% to-transparent to-50% px-0.5">
+                  terus berseri.
+                </span>{' '}
+                Pesan sekarang.
               </p>
 
               {/* Dua Tombol CTA Utama */}
@@ -505,83 +432,11 @@ export const HomeView: React.FC = () => {
           </div>
         </section>
 
-        {/* Peta Meja Kerja Studio (Bento Asimetris 7-5 / 5-7) */}
-        <section aria-label="Area layanan studio Kembang Berseri" className="space-y-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
-            <h2 className="font-display text-lg sm:text-xl font-semibold text-[#26221e]">
-              Mulai dari Sudut Studio Mana?
-            </h2>
-            <span className="font-hand text-lg text-[#8c5a60]">
-              Ketuk salah satu meja untuk mencoba
-            </span>
-          </div>
+        <BrandGalleryShowcase />
 
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-            {STUDIO_STATIONS.map((station) => {
-              const Icon = station.icon;
-              return (
-                <button
-                  key={station.routeId}
-                  type="button"
-                  onClick={() => setActiveRoute(station.routeId)}
-                  className={`group text-left rounded-2xl border border-[#dfd5c7] ${station.accentBg} hover:border-[#c98b93] hover:shadow-[0_8px_20px_-10px_rgba(38,34,30,0.16)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5e735c]/40 transition-all duration-200 p-5 sm:p-6 flex flex-col justify-between gap-4 cursor-pointer ${station.spanClass}`}
-                >
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-block rounded-md border border-[#dfd5c7] bg-[#fcf9f4] px-2.5 py-0.5 text-[11px] font-medium text-[#5c5349]">
-                        {station.tagNumber}
-                      </span>
-                      <div className="w-8 h-8 rounded-full border border-[#dfd5c7] bg-[#fcf9f4] flex items-center justify-center text-[#5e735c] group-hover:bg-[#dfb3b8]/25 group-hover:text-[#26221e] transition-colors">
-                        <Icon className="w-4 h-4" />
-                      </div>
-                    </div>
+        <StudioStationsGrid />
 
-                    <div>
-                      <h3 className="font-display text-base sm:text-lg font-semibold text-[#26221e] leading-snug">
-                        {station.title}
-                      </h3>
-                      <p className="font-hand text-base sm:text-lg text-[#5e735c] -mt-0.5">
-                        {station.handNote}
-                      </p>
-                    </div>
-
-                    <p className="text-xs sm:text-sm text-[#5c5349] leading-relaxed">
-                      {station.description}
-                    </p>
-                  </div>
-
-                  <div className="pt-1 flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#3f523e] group-hover:text-[#9c5a63] transition-colors">
-                    <span>{station.ctaLabel}</span>
-                    <ArrowUpRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        <HomeFeatureGuide />
-
-        {/* Catatan Studio (Alamat & Jam Operasional dari storeSettings backend) */}
-        {(studioAddress || operationalHours) && (
-          <section
-            aria-label="Catatan studio Kembang Berseri"
-            className="rounded-xl border border-dashed border-[#cbbba7] bg-[#fcf9f4]/90 px-4 py-3.5 sm:px-6 sm:py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs sm:text-sm text-[#5c5349]"
-          >
-            {studioAddress && (
-              <div className="flex items-start gap-2">
-                <MapPin className="w-4 h-4 text-[#5e735c] shrink-0 mt-0.5" />
-                <span>{studioAddress}</span>
-              </div>
-            )}
-            {operationalHours && (
-              <div className="flex items-start gap-2">
-                <Clock className="w-4 h-4 text-[#c98b93] shrink-0 mt-0.5" />
-                <span>{operationalHours}</span>
-              </div>
-            )}
-          </section>
-        )}
+        <StudioSocialFooter />
       </div>
     </div>
   );
