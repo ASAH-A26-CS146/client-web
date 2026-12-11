@@ -1759,7 +1759,7 @@ export const CanvasProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         artboardWidth: artboardSize.width,
         artboardHeight: artboardSize.height,
         format,
-        scaleMultiplier: 2,
+        outputSize: 2048,
       });
     },
     [canvas, artboardSize]

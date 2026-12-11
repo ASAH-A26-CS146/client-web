@@ -11,13 +11,17 @@ export interface BrandedExportOptions {
   artboardWidth: number;
   artboardHeight: number;
   format?: 'png' | 'jpg';
+  outputSize?: number;
   scaleMultiplier?: number;
   publicUrl?: string;
 }
 
-const FOOTER_HEIGHT_1X = 88;
+const DEFAULT_EXPORT_SIZE = 2048;
+const FOOTER_HEIGHT_1X = 96;
 const WATERMARK_TEXT = 'Bloomcraft AI';
+const FOOTER_EYEBROW = 'dirangkai khusus melalui';
 const FOOTER_TITLE = 'Dibuat dari Bloomcraft AI';
+const FOOTER_QR_CAPTION = 'Scan untuk coba';
 
 function loadImageFromDataUrl(dataUrl: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -52,17 +56,17 @@ function drawTiledDiagonalWatermark(
   artWidth: number,
   artHeight: number
 ): void {
-  const stepX = 210;
-  const stepY = 120;
-  const angleRad = (-24 * Math.PI) / 180;
+  const stepX = 250;
+  const stepY = 148;
+  const angleRad = (-20 * Math.PI) / 180;
 
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, artWidth, artHeight);
   ctx.clip();
 
-  ctx.font = '500 18px Inter, system-ui, -apple-system, sans-serif';
-  ctx.fillStyle = 'rgba(54, 28, 61, 0.06)';
+  ctx.font = 'italic 400 17px "Fraunces", Georgia, serif';
+  ctx.fillStyle = 'rgba(94, 115, 92, 0.028)';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -192,7 +196,7 @@ export async function exportBrandedBouquetImage(
 ): Promise<void> {
   const artWidth = options.artboardWidth;
   const artHeight = options.artboardHeight;
-  const scale = options.scaleMultiplier ?? 2;
+  const outputSize = options.outputSize ?? DEFAULT_EXPORT_SIZE;
   const format = options.format ?? 'png';
   const targetPublicUrl = (options.publicUrl || env.appPublicUrl).replace(
     /\/+$/,
@@ -200,87 +204,214 @@ export async function exportBrandedBouquetImage(
   );
   const displayDomain = targetPublicUrl.replace(/^https?:\/\//, '');
 
-  const totalWidth = artWidth;
-  const totalHeight = artHeight + FOOTER_HEIGHT_1X;
+  // Pastikan web fonts (Fraunces, Caveat, Plus Jakarta Sans) sudah termuat sebelum menggambar teks
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      // lanjutkan dengan fallback font jika browser gagal memuat font
+    }
+  }
 
+  // Komposisi akhir tepat 2048 × 2048 px (1:1) agar tajam di berbagai platform
   const offscreen = document.createElement('canvas');
-  offscreen.width = Math.round(totalWidth * scale);
-  offscreen.height = Math.round(totalHeight * scale);
+  offscreen.width = outputSize;
+  offscreen.height = outputSize;
 
   const ctx = offscreen.getContext('2d');
   if (!ctx) {
     throw new Error('Browser tidak mendukung 2D canvas untuk ekspor gambar.');
   }
 
-  ctx.scale(scale, scale);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 
-  // Lapisan 1: Latar putih bersih & pola watermark diagonal transparan berulang di belakang buket
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, artWidth, artHeight);
-  drawTiledDiagonalWatermark(ctx, artWidth, artHeight);
+  const logicalTotalHeight = artHeight + FOOTER_HEIGHT_1X;
+  const uiScale = outputSize / logicalTotalHeight;
+  const footerHeightPx = Math.round(FOOTER_HEIGHT_1X * uiScale);
+  const artAreaHeightPx = outputSize - footerHeightPx;
 
-  // Lapisan 2: Snapshot transparan rangkaian bunga & wrapping dari Fabric.js
+  // Lapisan 1: Kertas studio hangat lembut (radial vignette halus) + bingkai hairline editorial + watermark ultra-halus
+  ctx.save();
+  ctx.scale(uiScale, uiScale);
+  const logicalCanvasWidth = outputSize / uiScale;
+  const logicalArtAreaHeight = artAreaHeightPx / uiScale;
+
+  const bgGradient = ctx.createRadialGradient(
+    logicalCanvasWidth / 2,
+    logicalArtAreaHeight * 0.46,
+    logicalCanvasWidth * 0.08,
+    logicalCanvasWidth / 2,
+    logicalArtAreaHeight / 2,
+    logicalCanvasWidth * 0.78
+  );
+  bgGradient.addColorStop(0, '#FFFDF9');
+  bgGradient.addColorStop(0.68, '#FBF7F0');
+  bgGradient.addColorStop(1, '#F5EEE2');
+  ctx.fillStyle = bgGradient;
+  ctx.fillRect(0, 0, logicalCanvasWidth, logicalArtAreaHeight);
+
+  // Pola watermark diagonal ultra-halus (opacity sangat rendah) di belakang rangkaian buket
+  drawTiledDiagonalWatermark(ctx, logicalCanvasWidth, logicalArtAreaHeight);
+
+  // Bingkai hairline editorial halus di sekeliling area buket
+  const frameInset = 14;
+  ctx.save();
+  drawRoundedRectPath(
+    ctx,
+    frameInset,
+    frameInset,
+    logicalCanvasWidth - frameInset * 2,
+    logicalArtAreaHeight - frameInset * 2,
+    8
+  );
+  ctx.strokeStyle = 'rgba(203, 187, 167, 0.55)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.restore();
+
+  // Lapisan 2: Snapshot transparan rangkaian bunga & wrapping resolusi tinggi (proporsional 1:1 di tengah)
+  const bouquetPaddingPx = Math.round(18 * uiScale);
+  const maxBouquetW = outputSize - bouquetPaddingPx * 2;
+  const maxBouquetH = artAreaHeightPx - bouquetPaddingPx * 2;
+  const bouquetFitScale = Math.min(
+    maxBouquetW / artWidth,
+    maxBouquetH / artHeight
+  );
+  const drawBouquetW = artWidth * bouquetFitScale;
+  const drawBouquetH = artHeight * bouquetFitScale;
+  const drawBouquetX = (outputSize - drawBouquetW) / 2;
+  const drawBouquetY = (artAreaHeightPx - drawBouquetH) / 2;
+
+  const snapshotMultiplier =
+    options.scaleMultiplier ??
+    Math.max(bouquetFitScale, outputSize / Math.max(artWidth, artHeight));
   const snapshotDataUrl = captureTransparentBouquetSnapshot(
     fabricCanvas,
     artWidth,
     artHeight,
-    scale
+    snapshotMultiplier
   );
   const snapshotImg = await loadImageFromDataUrl(snapshotDataUrl);
-  ctx.drawImage(snapshotImg, 0, 0, artWidth, artHeight);
+  ctx.drawImage(
+    snapshotImg,
+    drawBouquetX,
+    drawBouquetY,
+    drawBouquetW,
+    drawBouquetH
+  );
 
-  // Lapisan 3: Footer Strip Bawah ("Dibuat dari Bloomcraft AI" + Barcode/QR Link dari env.appPublicUrl)
-  ctx.fillStyle = '#faf8fc';
-  ctx.fillRect(0, artHeight, totalWidth, FOOTER_HEIGHT_1X);
+  // Lapisan 3: Footer Editorial Strip Bawah (Tipografi Fraunces + Caveat + Plus Jakarta Sans + QR Code Tajam)
+  ctx.save();
+  ctx.scale(uiScale, uiScale);
 
-  ctx.strokeStyle = '#e5e0eb';
+  const footerTopLogical = logicalArtAreaHeight;
+  const footerHeightLogical = footerHeightPx / uiScale;
+
+  ctx.fillStyle = '#FCF9F4';
+  ctx.fillRect(0, footerTopLogical, logicalCanvasWidth, footerHeightLogical);
+
+  // Garis pemisah atas halus bergaya editorial
+  ctx.strokeStyle = '#DFD5C7';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(0, artHeight + 0.5);
-  ctx.lineTo(totalWidth, artHeight + 0.5);
+  ctx.moveTo(0, footerTopLogical + 0.5);
+  ctx.lineTo(logicalCanvasWidth, footerTopLogical + 0.5);
   ctx.stroke();
 
-  // Sisi Kiri Footer
-  const textLeftX = 24;
+  // Aksen titik botani kecil di sisi kiri footer
+  const textLeftX = 28;
+  ctx.beginPath();
+  ctx.arc(textLeftX + 4, footerTopLogical + 24, 3, 0, Math.PI * 2);
+  ctx.fillStyle = '#5E735C';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(textLeftX + 13, footerTopLogical + 24, 2.5, 0, Math.PI * 2);
+  ctx.fillStyle = '#C98B93';
+  ctx.fill();
+
+  // Sisi Kiri Footer: Eyebrow handwritten (Caveat), Judul Editorial (Fraunces), & Domain (Plus Jakarta Sans)
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
 
-  ctx.font = '600 15px Inter, system-ui, -apple-system, sans-serif';
-  ctx.fillStyle = '#361c3d';
-  ctx.fillText(FOOTER_TITLE, textLeftX, artHeight + 39);
+  ctx.font = '600 14px "Caveat", cursive';
+  ctx.fillStyle = '#5E735C';
+  ctx.fillText(FOOTER_EYEBROW, textLeftX + 22, footerTopLogical + 28);
 
-  ctx.font = '400 12px Inter, system-ui, -apple-system, sans-serif';
-  ctx.fillStyle = '#6b5e7a';
-  ctx.fillText(displayDomain, textLeftX, artHeight + 59);
+  ctx.font = '600 18px "Fraunces", Georgia, serif';
+  ctx.fillStyle = '#26221E';
+  ctx.fillText(FOOTER_TITLE, textLeftX, footerTopLogical + 53);
 
-  // Sisi Kanan Footer: QR Code 60x60 (dirender 120x120 untuk ketajaman Retina)
-  const qrBoxSize = 60;
-  const qrX = totalWidth - 24 - qrBoxSize;
-  const qrY = artHeight + Math.round((FOOTER_HEIGHT_1X - qrBoxSize) / 2);
+  ctx.font = '500 11px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillStyle = '#6F655B';
+  ctx.fillText(displayDomain, textLeftX, footerTopLogical + 72);
+
+  // Sisi Kanan Footer: Label singkat + Kartu QR Code resolusi tinggi
+  const qrBoxSize = 62;
+  const qrPad = 4;
+  const qrCardSize = qrBoxSize + qrPad * 2;
+  const qrCardX = logicalCanvasWidth - 26 - qrCardSize;
+  const qrCardY =
+    footerTopLogical + Math.round((footerHeightLogical - qrCardSize) / 2);
+
+  ctx.textAlign = 'right';
+  ctx.font = '500 10px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillStyle = '#786C60';
+  ctx.fillText(
+    FOOTER_QR_CAPTION,
+    qrCardX - 12,
+    footerTopLogical + footerHeightLogical / 2 - 2
+  );
+  ctx.font = 'italic 400 11px "Fraunces", Georgia, serif';
+  ctx.fillStyle = '#5E735C';
+  ctx.fillText(
+    '2D Bouquet Builder',
+    qrCardX - 12,
+    footerTopLogical + footerHeightLogical / 2 + 13
+  );
 
   const qrCanvas = document.createElement('canvas');
   await QRCode.toCanvas(qrCanvas, targetPublicUrl, {
-    width: qrBoxSize * 2,
+    width: Math.ceil(qrBoxSize * uiScale),
     margin: 1,
     color: {
-      dark: '#361c3d',
+      dark: '#26221E',
       light: '#ffffff',
     },
   });
 
+  // Kartu QR Code putih bersih dengan border hangat
   ctx.save();
-  drawRoundedRectPath(ctx, qrX, qrY, qrBoxSize, qrBoxSize, 4);
-  ctx.fillStyle = '#ffffff';
+  drawRoundedRectPath(ctx, qrCardX, qrCardY, qrCardSize, qrCardSize, 7);
+  ctx.fillStyle = '#FFFFFF';
   ctx.fill();
-  ctx.clip();
-  ctx.drawImage(qrCanvas, qrX, qrY, qrBoxSize, qrBoxSize);
+  ctx.strokeStyle = '#DFD5C7';
+  ctx.lineWidth = 1;
+  ctx.stroke();
   ctx.restore();
 
   ctx.save();
-  drawRoundedRectPath(ctx, qrX + 0.5, qrY + 0.5, qrBoxSize - 1, qrBoxSize - 1, 4);
-  ctx.strokeStyle = '#e5e0eb';
-  ctx.lineWidth = 1;
-  ctx.stroke();
+  drawRoundedRectPath(
+    ctx,
+    qrCardX + qrPad,
+    qrCardY + qrPad,
+    qrBoxSize,
+    qrBoxSize,
+    4
+  );
+  ctx.clip();
+  ctx.drawImage(
+    qrCanvas,
+    qrCardX + qrPad,
+    qrCardY + qrPad,
+    qrBoxSize,
+    qrBoxSize
+  );
+  ctx.restore();
+
   ctx.restore();
 
   await triggerCanvasDownload(offscreen, format);
