@@ -114,7 +114,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-5">
               {/* Foto Besar Quick View */}
-              <div className="sm:col-span-6">
+              <div className="sm:col-span-6 min-w-0">
                 <div className="relative aspect-[4/5] w-full rounded-xl overflow-hidden bg-[#f2e8da] border border-[#dfd5c7] shadow-[0_6px_16px_-10px_rgba(38,34,30,0.2)]">
                   <span
                     aria-hidden="true"
@@ -140,8 +140,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               </div>
 
               {/* Detail + Pilihan Warna */}
-              <div className="sm:col-span-6 flex flex-col justify-between space-y-4">
-                <div className="space-y-3">
+              <div className="sm:col-span-6 min-w-0 flex flex-col justify-between space-y-4">
+                <div className="space-y-3 min-w-0">
                   <div className="flex items-baseline gap-2.5 tabular-nums">
                     <span className="font-display text-xl font-semibold text-[#3f523e]">
                       {formatRupiah(finalPrice)}
@@ -159,11 +159,11 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
                   {/* Pilihan Warna */}
                   <div className="p-3 rounded-xl bg-[#f7f1e7] border border-[#dfd5c7] space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-[#26221e]">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-medium text-[#26221e] shrink-0">
                         Pilihan warna
                       </span>
-                      <span className="font-hand text-base text-[#5e735c]">
+                      <span className="font-hand text-base text-[#5e735c] truncate">
                         {selectedColor}
                       </span>
                     </div>
@@ -200,10 +200,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       {product.flowersIncluded.map((fl) => (
                         <div
                           key={fl.name}
-                          className="py-1 first:pt-0 last:pb-0 flex items-center justify-between"
+                          className="py-1 first:pt-0 last:pb-0 flex items-center justify-between gap-2"
                         >
                           <span>{fl.name}</span>
-                          <span className="font-medium text-[#26221e] tabular-nums">
+                          <span className="font-medium text-[#26221e] tabular-nums shrink-0">
                             {fl.quantity} tangkai
                           </span>
                         </div>
@@ -212,25 +212,25 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   </div>
 
                   {/* 2 Tombol CTA Kontekstual Produk (2D Builder & BloomCraft AI) */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                     <Button
                       type="button"
                       variant="outline"
                       onClick={() => openCanvasBuilderFromProduct(product)}
-                      className="h-10 px-3 rounded-xl border-[#3f523e] bg-[#f7f1e7] hover:bg-[#5e735c] text-[#3f523e] hover:text-[#fcf9f4] text-xs font-semibold transition-colors cursor-pointer"
+                      className="min-w-0 w-full h-auto min-h-10 py-2 px-3 rounded-xl border-[#3f523e] bg-[#f7f1e7] hover:bg-[#5e735c] text-[#3f523e] hover:text-[#fcf9f4] text-xs font-semibold leading-snug whitespace-normal text-center justify-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <Flower2 className="w-4 h-4 shrink-0" />
-                      <span>Kustomisasi di 2D Builder</span>
+                      <span className="min-w-0">Kustomisasi di 2D Builder</span>
                     </Button>
 
                     <Button
                       type="button"
                       variant="outline"
                       onClick={() => openChatBotFromProduct(product)}
-                      className="h-10 px-3 rounded-xl border-[#c98b93] bg-[#dfb3b8]/35 hover:bg-[#dfb3b8]/65 text-[#26221e] text-xs font-semibold transition-colors cursor-pointer"
+                      className="min-w-0 w-full h-auto min-h-10 py-2 px-3 rounded-xl border-[#c98b93] bg-[#dfb3b8]/35 hover:bg-[#dfb3b8]/65 text-[#26221e] text-xs font-semibold leading-snug whitespace-normal text-center justify-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <MessageSquare className="w-4 h-4 text-[#6e3f46] shrink-0" />
-                      <span>Tanya BloomCraft AI</span>
+                      <span className="min-w-0">Tanya BloomCraft AI</span>
                     </Button>
                   </div>
                 </div>
@@ -287,9 +287,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               type="submit"
               className="w-full h-11 rounded-xl bg-[#5e735c] hover:bg-[#4e614c] text-[#fcf9f4] font-semibold text-sm cursor-pointer"
             >
-              <MessageCircle className="w-4 h-4" />
+              <MessageCircle className="w-4 h-4 shrink-0" />
               <span>Pesan via WhatsApp</span>
-              <Send className="w-3.5 h-3.5 ml-0.5" />
+              <Send className="w-3.5 h-3.5 ml-0.5 shrink-0" />
             </Button>
           </DialogFooter>
         </form>
