@@ -13,7 +13,7 @@ interface GalleryDummyItem {
   targetRoute: AppRouteId;
 }
 
-const BRAND_LOGO_SRC = '/logo-berseri.png';
+const BRAND_LOGO_SRC = '/logo-berseri.webp';
 
 const GALLERY_ITEMS: GalleryDummyItem[] = [
   {
@@ -21,7 +21,7 @@ const GALLERY_ITEMS: GalleryDummyItem[] = [
     tag: 'Koleksi Buket',
     title: 'Koleksi..',
     caption: 'Rangkaian bunga dengan warna lembut dan balutan kertas kriya yang rapi, pas untuk wisuda dan hadiah.',
-    imageSrc: '/freshflowers.jpg',
+    imageSrc: '/freshflowers.webp',
     dummyAccent: 'blush',
     targetRoute: 'katalog',
   },
@@ -30,7 +30,7 @@ const GALLERY_ITEMS: GalleryDummyItem[] = [
     tag: 'Detail Bunga',
     title: 'Bunga..',
     caption: 'Bunga dari kawat bulu dalam berbagai jenis dan warna, bisa dipilih satu per satu atau dirangkai jadi buket.',
-    imageSrc: '/lily-pipecleaner.jpg',
+    imageSrc: '/lily-pipecleaner.webp',
     dummyAccent: 'sage',
     targetRoute: 'bloomcraft',
   },
@@ -39,7 +39,7 @@ const GALLERY_ITEMS: GalleryDummyItem[] = [
     tag: 'Momen Workshop',
     title: 'Studio..',
     caption: 'Suasana kelas merangkai bersama teman-teman sambil berkreasi langsung.',
-    imageSrc: '/workshop.jpg',
+    imageSrc: '/workshop.webp',
     dummyAccent: 'sand',
     targetRoute: 'workshop',
   },
