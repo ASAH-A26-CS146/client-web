@@ -90,7 +90,7 @@ export const StudioSocialFooter: React.FC = () => {
           />
         </svg>
         <span className="font-hand text-sm sm:text-lg text-[#5e735c] block text-right pr-0.5 -mt-0.5 sm:-mt-1">
-          terima kasih sudah mampir
+          terima kasih sudah berkunjung
         </span>
       </div>
 
