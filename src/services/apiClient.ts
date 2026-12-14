@@ -1,7 +1,19 @@
+import axios from 'axios';
 import { env } from '../config/env';
 import type { ApiErrorCode, ApiResponseEnvelope } from '../types/api.types';
 
 export type { ApiErrorCode } from '../types/api.types';
+
+const httpClient = axios.create({
+  baseURL: env.apiBaseUrl,
+  timeout: env.apiTimeoutMs,
+  headers: {
+    Accept: 'application/json',
+  },
+  // Tangani seluruh status HTTP secara eksplisit agar klasifikasi error tetap konsisten
+  validateStatus: () => true,
+  transformResponse: [(data: unknown) => data],
+});
 
 export class ApiClientError extends Error {
   constructor(
@@ -48,8 +60,8 @@ function extractResponseData(rawBody: unknown): unknown {
   return 'data' in record ? record.data : undefined;
 }
 
-function parseRetryAfterSeconds(headerValue: string | null): number | undefined {
-  if (!headerValue) return undefined;
+function parseRetryAfterSeconds(headerValue: unknown): number | undefined {
+  if (typeof headerValue !== 'string') return undefined;
   const trimmed = headerValue.trim();
   if (!trimmed) return undefined;
   const asInt = Number.parseInt(trimmed, 10);
@@ -179,18 +191,6 @@ async function request<T>(
 
   const targetUrl = resolveRequestUrl(pathOrUrl);
   const timeoutMs = options.timeoutMs ?? env.apiTimeoutMs;
-  const controller = new AbortController();
-  let isTimedOut = false;
-
-  const timeoutId = setTimeout(() => {
-    isTimedOut = true;
-    controller.abort();
-  }, timeoutMs);
-
-  const onExternalAbort = () => controller.abort();
-  if (options.signal) {
-    options.signal.addEventListener('abort', onExternalAbort, { once: true });
-  }
 
   try {
     const headers: Record<string, string> = {
@@ -199,25 +199,28 @@ async function request<T>(
       ...options.headers,
     };
 
-    const response = await fetch(targetUrl, {
+    const response = await httpClient.request<string>({
       method,
+      url: targetUrl,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal: controller.signal,
+      data: body !== undefined ? body : undefined,
+      timeout: timeoutMs,
+      signal: options.signal,
     });
 
-    const rawText = await response.text();
+    const isOk = response.status >= 200 && response.status < 300;
+    const rawText = typeof response.data === 'string' ? response.data : '';
     let parsedJson: unknown = null;
 
     const retryAfterSeconds = parseRetryAfterSeconds(
-      response.headers.get('Retry-After')
+      response.headers?.['retry-after']
     );
 
     if (rawText.trim().length > 0) {
       try {
         parsedJson = JSON.parse(rawText);
       } catch (parseErr) {
-        if (!response.ok) {
+        if (!isOk) {
           throw classifyHttpStatusError(
             response.status,
             rawText,
@@ -234,7 +237,7 @@ async function request<T>(
       }
     }
 
-    if (!response.ok) {
+    if (!isOk) {
       throw classifyHttpStatusError(
         response.status,
         parsedJson,
@@ -249,8 +252,10 @@ async function request<T>(
     }
 
     if (
-      isTimedOut ||
-      (error instanceof DOMException && error.name === 'AbortError')
+      axios.isAxiosError(error) &&
+      (error.code === 'ECONNABORTED' ||
+        error.code === 'ETIMEDOUT' ||
+        error.code === 'ERR_CANCELED')
     ) {
       throw new ApiClientError(
         'TIMEOUT',
@@ -268,11 +273,6 @@ async function request<T>(
       true,
       error
     );
-  } finally {
-    clearTimeout(timeoutId);
-    if (options.signal) {
-      options.signal.removeEventListener('abort', onExternalAbort);
-    }
   }
 }
 
