@@ -1,5 +1,14 @@
-import React, { useState } from 'react';
-import { Flower2, FolderOpen, Layers, Leaf, Ribbon, RotateCcw } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Flower2,
+  FolderOpen,
+  Layers,
+  Leaf,
+  Ribbon,
+  RotateCcw,
+} from 'lucide-react';
 import { useCanvasContext } from '../../context/CanvasContext';
 import type { CatalogCategory } from '../../types/canvas.types';
 import { resolveFrontLayerOpacity } from '../../utils/canvasLayerManager';
@@ -27,6 +36,68 @@ export const AssetCatalogMenu: React.FC = () => {
   } = useCanvasContext();
 
   const [failedAssetIds, setFailedAssetIds] = useState<Record<string, boolean>>({});
+  const tabListRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateScrollState = useCallback(() => {
+    const el = tabListRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    setCanScrollLeft(el.scrollLeft > 2);
+    setCanScrollRight(maxScroll - el.scrollLeft > 2);
+  }, []);
+
+  useEffect(() => {
+    const el = tabListRef.current;
+    updateScrollState();
+
+    const rafId = window.requestAnimationFrame(updateScrollState);
+    const timerId = window.setTimeout(updateScrollState, 150);
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (el && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        updateScrollState();
+      });
+      resizeObserver.observe(el);
+    }
+
+    window.addEventListener('resize', updateScrollState);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', updateScrollState);
+    };
+  }, [
+    updateScrollState,
+    activeCategory,
+    flowers.length,
+    fillers.length,
+    wrappings.length,
+    others.length,
+  ]);
+
+  const handleShiftTabs = (direction: 'left' | 'right') => {
+    const el = tabListRef.current;
+    if (!el) return;
+    const step = Math.max(110, Math.round(el.clientWidth * 0.65));
+    el.scrollBy({
+      left: direction === 'left' ? -step : step,
+      behavior: 'smooth',
+    });
+  };
+
+  const handleTabWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const el = tabListRef.current;
+    if (!el) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      el.scrollLeft += e.deltaY;
+      updateScrollState();
+    }
+  };
 
   const markAssetFailed = (id: string) => {
     setFailedAssetIds((prev) => ({ ...prev, [id]: true }));
@@ -318,43 +389,72 @@ export const AssetCatalogMenu: React.FC = () => {
       aria-label="Katalog elemen buket"
       className="w-full flex-1 min-h-0 tablet-landscape:flex-none tablet-landscape:h-full tablet-landscape:w-[250px] desktop-landscape:w-[280px] bg-[#f7f1e7]/90 border-t tablet-landscape:border-t-0 tablet-landscape:border-r border-[#dfd5c7] flex flex-col z-20 select-none overflow-hidden"
     >
-      {/* Label Tab Bergaya Tag Kertas */}
-      <div className="px-2.5 pt-2 pb-1.5 tablet-landscape:px-3 tablet-landscape:pt-2.5 tablet-landscape:pb-2 bg-transparent border-b border-dashed border-[#dfd5c7] shrink-0">
+      {/* Label Tab Bergaya Tag Kertas + Tombol Geser Kiri/Kanan */}
+      <div className="px-2 pt-2 pb-1.5 tablet-landscape:px-2.5 tablet-landscape:pt-2.5 tablet-landscape:pb-2 bg-transparent border-b border-dashed border-[#dfd5c7] shrink-0">
         <Tabs
           value={activeCategory}
           onValueChange={(val) => setActiveCategory(val as CatalogCategory)}
           className="w-full"
         >
-          <TabsList className="flex items-center justify-center tablet-landscape:justify-start w-full h-8 gap-1.5 overflow-x-auto no-scrollbar bg-transparent border-0 p-0 shadow-none">
-            <TabsTrigger
-              value="bunga"
-              className="inline-flex items-center gap-1.5 rounded-[2px] px-2.5 sm:px-3 h-8 text-xs font-semibold shrink-0 bg-[#fcf9f4] hover:bg-[#f4ece0] border border-[#cbbba7] shadow-[1px_2px_0px_#e2d6c5] data-[state=active]:bg-[#5e735c] data-[state=active]:text-[#fcf9f4] data-[state=active]:border-[#3f523e] data-[state=active]:shadow-[2px_2px_0px_#c98b93] text-[#26221e] transition-all cursor-pointer"
+          <div className="flex items-center gap-1 min-w-0">
+            {canScrollLeft && (
+              <button
+                type="button"
+                onClick={() => handleShiftTabs('left')}
+                aria-label="Geser tab kategori ke kiri"
+                className="h-8 w-6 shrink-0 rounded-[2px] border border-[#cbbba7] bg-[#fcf9f4] hover:bg-[#f4ece0] hover:border-[#c98b93] text-[#26221e] flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            <TabsList
+              ref={tabListRef}
+              onScroll={updateScrollState}
+              onWheel={handleTabWheel}
+              className="flex-1 min-w-0 flex items-center justify-start h-8 gap-1.5 overflow-x-auto no-scrollbar bg-transparent border-0 p-0 shadow-none"
             >
-              <Flower2 className="w-3.5 h-3.5 shrink-0" />
-              <span>Bunga</span>
-            </TabsTrigger>
-            <TabsTrigger
-              value="fillers"
-              className="inline-flex items-center gap-1.5 rounded-[2px] px-2.5 sm:px-3 h-8 text-xs font-semibold shrink-0 bg-[#fcf9f4] hover:bg-[#f4ece0] border border-[#cbbba7] shadow-[1px_2px_0px_#e2d6c5] data-[state=active]:bg-[#5e735c] data-[state=active]:text-[#fcf9f4] data-[state=active]:border-[#3f523e] data-[state=active]:shadow-[2px_2px_0px_#c98b93] text-[#26221e] transition-all cursor-pointer"
-            >
-              <Leaf className="w-3.5 h-3.5 shrink-0" />
-              <span>Fillers</span>
-            </TabsTrigger>
-            <TabsTrigger
-              value="wrapping"
-              className="inline-flex items-center gap-1.5 rounded-[2px] px-2.5 sm:px-3 h-8 text-xs font-semibold shrink-0 bg-[#fcf9f4] hover:bg-[#f4ece0] border border-[#cbbba7] shadow-[1px_2px_0px_#e2d6c5] data-[state=active]:bg-[#5e735c] data-[state=active]:text-[#fcf9f4] data-[state=active]:border-[#3f523e] data-[state=active]:shadow-[2px_2px_0px_#c98b93] text-[#26221e] transition-all cursor-pointer"
-            >
-              <Layers className="w-3.5 h-3.5 shrink-0" />
-              <span>Wrapping</span>
-            </TabsTrigger>
-            <TabsTrigger
-              value="others"
-              className="inline-flex items-center gap-1.5 rounded-[2px] px-2.5 sm:px-3 h-8 text-xs font-semibold shrink-0 bg-[#fcf9f4] hover:bg-[#f4ece0] border border-[#cbbba7] shadow-[1px_2px_0px_#e2d6c5] data-[state=active]:bg-[#5e735c] data-[state=active]:text-[#fcf9f4] data-[state=active]:border-[#3f523e] data-[state=active]:shadow-[2px_2px_0px_#c98b93] text-[#26221e] transition-all cursor-pointer"
-            >
-              <Ribbon className="w-3.5 h-3.5 shrink-0" />
-              <span>Others</span>
-            </TabsTrigger>
-          </TabsList>
+              <TabsTrigger
+                value="bunga"
+                className="inline-flex items-center gap-1.5 rounded-[2px] px-2.5 h-8 text-xs font-semibold shrink-0 bg-[#fcf9f4] hover:bg-[#f4ece0] border border-[#cbbba7] shadow-[1px_2px_0px_#e2d6c5] data-[state=active]:bg-[#5e735c] data-[state=active]:text-[#fcf9f4] data-[state=active]:border-[#3f523e] data-[state=active]:shadow-[2px_2px_0px_#c98b93] text-[#26221e] transition-all cursor-pointer"
+              >
+                <Flower2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Bunga</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="fillers"
+                className="inline-flex items-center gap-1.5 rounded-[2px] px-2.5 h-8 text-xs font-semibold shrink-0 bg-[#fcf9f4] hover:bg-[#f4ece0] border border-[#cbbba7] shadow-[1px_2px_0px_#e2d6c5] data-[state=active]:bg-[#5e735c] data-[state=active]:text-[#fcf9f4] data-[state=active]:border-[#3f523e] data-[state=active]:shadow-[2px_2px_0px_#c98b93] text-[#26221e] transition-all cursor-pointer"
+              >
+                <Leaf className="w-3.5 h-3.5 shrink-0" />
+                <span>Fillers</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="wrapping"
+                className="inline-flex items-center gap-1.5 rounded-[2px] px-2.5 h-8 text-xs font-semibold shrink-0 bg-[#fcf9f4] hover:bg-[#f4ece0] border border-[#cbbba7] shadow-[1px_2px_0px_#e2d6c5] data-[state=active]:bg-[#5e735c] data-[state=active]:text-[#fcf9f4] data-[state=active]:border-[#3f523e] data-[state=active]:shadow-[2px_2px_0px_#c98b93] text-[#26221e] transition-all cursor-pointer"
+              >
+                <Layers className="w-3.5 h-3.5 shrink-0" />
+                <span>Wrapping</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="others"
+                className="inline-flex items-center gap-1.5 rounded-[2px] px-2.5 h-8 text-xs font-semibold shrink-0 bg-[#fcf9f4] hover:bg-[#f4ece0] border border-[#cbbba7] shadow-[1px_2px_0px_#e2d6c5] data-[state=active]:bg-[#5e735c] data-[state=active]:text-[#fcf9f4] data-[state=active]:border-[#3f523e] data-[state=active]:shadow-[2px_2px_0px_#c98b93] text-[#26221e] transition-all cursor-pointer"
+              >
+                <Ribbon className="w-3.5 h-3.5 shrink-0" />
+                <span>Others</span>
+              </TabsTrigger>
+            </TabsList>
+
+            {canScrollRight && (
+              <button
+                type="button"
+                onClick={() => handleShiftTabs('right')}
+                aria-label="Geser tab kategori ke kanan"
+                className="h-8 w-6 shrink-0 rounded-[2px] border border-[#cbbba7] bg-[#fcf9f4] hover:bg-[#f4ece0] hover:border-[#c98b93] text-[#26221e] flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </Tabs>
       </div>
 

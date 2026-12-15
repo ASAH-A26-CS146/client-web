@@ -43,6 +43,22 @@ const WARNA_QUICK_OPTIONS = [
   'Biru',
 ];
 
+interface DragScrollState {
+  isPointerDown: boolean;
+  startX: number;
+  startScrollLeft: number;
+  didDrag: boolean;
+}
+
+function createInitialDragState(): DragScrollState {
+  return {
+    isPointerDown: false,
+    startX: 0,
+    startScrollLeft: 0,
+    didDrag: false,
+  };
+}
+
 function resolveProductsByIds(
   ids: string[] | undefined,
   catalogProducts: KatalogProduct[]
@@ -108,6 +124,21 @@ export const ChatBotView: React.FC = () => {
   const [retryCountdown, setRetryCountdown] = useState<number>(0);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
+  // Drag-to-scroll untuk baris follow-up chips
+  const followUpRowRef = useRef<HTMLDivElement | null>(null);
+  const followUpDragRef = useRef<DragScrollState>(createInitialDragState());
+
+  // Drag-to-scroll untuk tiap baris mini-card rekomendasi produk (per pesan AI)
+  const recommendedRowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const recommendedDragRefs = useRef<Record<string, DragScrollState>>({});
+
+  const getRecommendedDragState = (key: string): DragScrollState => {
+    if (!recommendedDragRefs.current[key]) {
+      recommendedDragRefs.current[key] = createInitialDragState();
+    }
+    return recommendedDragRefs.current[key];
+  };
+
   const handleThumbError = (productId: string) => {
     setFailedThumbIds((prev) => ({ ...prev, [productId]: true }));
   };
@@ -132,6 +163,49 @@ export const ChatBotView: React.FC = () => {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMessages, isChatTyping, chatError, chatNextAction]);
+
+  const handleRowPointerDown = (
+    el: HTMLDivElement | null,
+    state: DragScrollState,
+    e: React.PointerEvent<HTMLDivElement>
+  ) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (!el) return;
+    state.isPointerDown = true;
+    state.startX = e.clientX;
+    state.startScrollLeft = el.scrollLeft;
+    state.didDrag = false;
+  };
+
+  const handleRowPointerMove = (
+    el: HTMLDivElement | null,
+    state: DragScrollState,
+    e: React.PointerEvent<HTMLDivElement>
+  ) => {
+    if (!el || !state.isPointerDown) return;
+    const deltaX = e.clientX - state.startX;
+    if (Math.abs(deltaX) > 5) {
+      state.didDrag = true;
+      el.scrollLeft = state.startScrollLeft - deltaX;
+    }
+  };
+
+  const endRowDrag = (state: DragScrollState) => {
+    state.isPointerDown = false;
+    window.requestAnimationFrame(() => {
+      state.didDrag = false;
+    });
+  };
+
+  const handleRowWheel = (
+    el: HTMLDivElement | null,
+    e: React.WheelEvent<HTMLDivElement>
+  ) => {
+    if (!el) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      el.scrollLeft += e.deltaY;
+    }
+  };
 
   const isRateLimited = chatError?.statusCode === 429 && retryCountdown > 0;
   const quickSlotConfig = getQuickSlotConfig(chatNextAction);
@@ -224,6 +298,7 @@ export const ChatBotView: React.FC = () => {
                     <img
                       src={chatProductContext.imageUrl}
                       alt={chatProductContext.name}
+                      draggable={false}
                       className="w-10 h-10 rounded-lg border border-[#dfd5c7] object-cover shrink-0 bg-[#f3eadc]"
                     />
                   ) : (
@@ -272,6 +347,7 @@ export const ChatBotView: React.FC = () => {
               msg.cta?.whatsapp?.enabled && msg.cta.whatsapp.prefilledUrl
             );
             const hasBuilderCta = Boolean(msg.cta?.canvasBuilder?.enabled);
+            const recDragState = getRecommendedDragState(msg.id);
 
             return (
               <div key={msg.id} className="w-full space-y-2.5">
@@ -371,10 +447,40 @@ export const ChatBotView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Mini-Card Rekomendasi Produk Langsung dari data.recommendedProducts */}
+                {/* Mini-Card Rekomendasi Produk Langsung dari data.recommendedProducts - Drag & Wheel Friendly */}
                 {isAi && recommendedProducts.length > 0 && (
                   <div className="w-full pl-1 sm:pl-2">
-                    <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1 snap-x w-full">
+                    <div
+                      ref={(el) => {
+                        recommendedRowRefs.current[msg.id] = el;
+                      }}
+                      onPointerDown={(e) =>
+                        handleRowPointerDown(
+                          recommendedRowRefs.current[msg.id],
+                          recDragState,
+                          e
+                        )
+                      }
+                      onPointerMove={(e) =>
+                        handleRowPointerMove(
+                          recommendedRowRefs.current[msg.id],
+                          recDragState,
+                          e
+                        )
+                      }
+                      onPointerUp={() => endRowDrag(recDragState)}
+                      onPointerCancel={() => endRowDrag(recDragState)}
+                      onWheel={(e) =>
+                        handleRowWheel(recommendedRowRefs.current[msg.id], e)
+                      }
+                      onClickCapture={(e) => {
+                        if (recDragState.didDrag) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }
+                      }}
+                      className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1 w-full select-none cursor-grab active:cursor-grabbing"
+                    >
                       {recommendedProducts.map((prod) => {
                         const hasDiscount =
                           typeof prod.discountPrice === 'number' &&
@@ -390,14 +496,15 @@ export const ChatBotView: React.FC = () => {
                             className={`${
                               isSingleProduct
                                 ? 'w-full max-w-[290px]'
-                                : 'w-[240px] sm:w-[260px] shrink-0 snap-start'
-                            } bubble-chat-kriya min-h-[84px] flex items-center gap-2.5 bg-[#fcf9f4] text-[#26221e] border border-[#cbbba7] rounded-[18px] shadow-[0_4px_12px_rgba(94,115,92,0.08),2px_3px_0px_#dfd4c3] p-2 hover:-translate-y-0.5 hover:border-[#c98b93]`}
+                                : 'w-[240px] sm:w-[260px] shrink-0'
+                            } bubble-chat-kriya min-h-[84px] flex items-center gap-2.5 bg-[#fcf9f4] text-[#26221e] border border-[#cbbba7] rounded-[18px] shadow-[0_4px_12px_rgba(94,115,92,0.08),2px_3px_0px_#dfd4c3] p-2 hover:-translate-y-0.5 hover:border-[#c98b93] transition-transform`}
                           >
                             {prod.imageUrl && !failedThumbIds[prod.id] ? (
                               <img
                                 src={prod.imageUrl}
                                 alt={prod.name}
                                 loading="lazy"
+                                draggable={false}
                                 onError={() => handleThumbError(prod.id)}
                                 onClick={() => setSelectedKatalogProduct(prod)}
                                 className="w-14 h-14 sm:w-16 sm:h-16 rounded-[14px] border border-[#e5dccf] object-cover shrink-0 bg-[#f3eadc] cursor-pointer hover:opacity-90 transition"
@@ -433,6 +540,7 @@ export const ChatBotView: React.FC = () => {
                               <div className="mt-1.5 flex items-center gap-1.5">
                                 <button
                                   type="button"
+                                  draggable={false}
                                   onClick={() => setSelectedKatalogProduct(prod)}
                                   className="h-7 px-2.5 rounded-full border border-[#cbbba7] bg-[#f7f1e7] hover:bg-[#efe6d8] text-[11px] font-medium text-[#26221e] transition cursor-pointer"
                                 >
@@ -441,6 +549,7 @@ export const ChatBotView: React.FC = () => {
 
                                 <button
                                   type="button"
+                                  draggable={false}
                                   onClick={() => handleDirectWhatsAppOrder(prod)}
                                   className="h-7 px-2.5 rounded-full border border-[#3f523e] bg-[#5e735c] hover:bg-[#4e614c] text-[11px] font-medium text-[#fcf9f4] transition cursor-pointer"
                                 >
@@ -570,13 +679,40 @@ export const ChatBotView: React.FC = () => {
             </div>
           )}
 
-          {/* Quick-Reply Follow-Up Chips (POST /api/v1/ai/chat) */}
+          {/* Quick-Reply Follow-Up Chips (POST /api/v1/ai/chat) - Drag & Wheel Friendly */}
           {activeFollowUps.length > 0 && (
-            <div className="flex gap-2 overflow-x-auto no-scrollbar py-1">
+            <div
+              ref={followUpRowRef}
+              onPointerDown={(e) =>
+                handleRowPointerDown(
+                  followUpRowRef.current,
+                  followUpDragRef.current,
+                  e
+                )
+              }
+              onPointerMove={(e) =>
+                handleRowPointerMove(
+                  followUpRowRef.current,
+                  followUpDragRef.current,
+                  e
+                )
+              }
+              onPointerUp={() => endRowDrag(followUpDragRef.current)}
+              onPointerCancel={() => endRowDrag(followUpDragRef.current)}
+              onWheel={(e) => handleRowWheel(followUpRowRef.current, e)}
+              onClickCapture={(e) => {
+                if (followUpDragRef.current.didDrag) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }
+              }}
+              className="flex gap-2 overflow-x-auto no-scrollbar py-1 select-none cursor-grab active:cursor-grabbing"
+            >
               {activeFollowUps.map((question) => (
                 <button
                   key={question}
                   type="button"
+                  draggable={false}
                   disabled={isChatTyping || isRateLimited}
                   onClick={() => sendChatMessage(question)}
                   className="shrink-0 max-w-[260px] rounded-full border border-[#cbbba7] bg-[#fcf9f4] hover:border-[#c98b93] hover:bg-[#dfb3b8]/25 hover:-translate-y-0.5 text-left whitespace-normal leading-snug text-xs h-auto py-1.5 px-3.5 font-normal text-[#26221e] shadow-[0_3px_8px_rgba(94,115,92,0.06),1px_2px_0px_#e2d6c5] disabled:opacity-50 transition-all cursor-pointer"
